@@ -51,6 +51,23 @@ internal static class EffectText
 
     internal static bool IsForcedBuff(int baseId) => EffectOverrides.TryGetValue(baseId, out var ov) && ov.AsBuff;
 
+    // The game's "unnamed" filler (every hidden / internal buff carries it as its raw Name): the English client's string
+    // and the Chinese source string. Used only while GameText is not wired (tests, before the ctor); the framework's
+    // IGameText.IsPlaceholderName holds the same list. \u escapes: the match never depends on the file's encoding.
+    private const string PlaceholderEn = "Spirit Blade Thrust count";
+    private const string PlaceholderCn = "\u6c14\u5203\u7a81\u523a\u8ba1\u6570";   // 气刃突刺计数
+
+    /// <summary>True for the game's unnamed-buff placeholder raw name. Also the guard that keeps a buff name group from
+    /// being keyed on it (CooldownBarSelection) — every hidden buff shares that raw name. Unlike the framework call, an
+    /// EMPTY name answers false: CooldownBarSelection handles "no name" itself (DropPlaceholderReps must keep an
+    /// empty-named rep — the raw-name lookup also answers "" when its own table read failed).</summary>
+    internal static bool IsPlaceholderName(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return false;
+        var gt = GameText;
+        return gt != null ? gt.IsPlaceholderName(s) : s == PlaceholderEn || s == PlaceholderCn;
+    }
+
     // Unified display label. Curated override first; then the framework chain: a REAL game name wins (unless the row is
     // known to be unnamed / the name is the game's placeholder filler), else the English name, else the English design
     // name, else the game name, else "Buff <id>". Before GameText is ready this is the game name (or "Buff <id>").
@@ -58,14 +75,18 @@ internal static class EffectText
     {
         if (EffectOverrides.TryGetValue(baseId, out var ov) && ov.Name.Length > 0) return ov.Name;
         var gt = GameText;
-        if (gt != null) return gt.ResolveDisplayName(GameTextKind.Buff, baseId, gameName, out _);
-        return string.IsNullOrEmpty(gameName) ? "Buff " + baseId : gameName!;
+        // The framework's last resort is the game name EVEN when it is the placeholder filler (a row its table lacks —
+        // e.g. a Season-4-only hidden buff). That would label every such buff 气刃突刺计数 / "Spirit Blade Thrust count",
+        // the 2.4.1 bug — so a placeholder result becomes "Buff <id>" here.
+        string label = gt != null ? gt.ResolveDisplayName(GameTextKind.Buff, baseId, gameName, out _) : gameName ?? "";
+        return label.Length == 0 || IsPlaceholderName(label) ? "Buff " + baseId : label;
     }
 
-    // Description: the game's own description wins when present; else the English description / design note.
+    // Description: the game's own description wins when present; else the English description / design note. Hidden rows
+    // carry the placeholder filler as their Desc too, which counts as "not present" (as the old bundled table did).
     internal static string ResolveDesc(int baseId, string? gameDesc)
     {
-        if (!string.IsNullOrEmpty(gameDesc)) return gameDesc!;
+        if (!string.IsNullOrEmpty(gameDesc) && !IsPlaceholderName(gameDesc)) return gameDesc!;
         return GameText?.GetDescription(GameTextKind.Buff, baseId) ?? "";
     }
 }
