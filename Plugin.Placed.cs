@@ -158,7 +158,8 @@ public sealed partial class Plugin
             var cfg = sel.Item(r.Kind, r.Id);
             var p = FindPlaced(k) ?? AddPlaced(r.Kind, r.Id, StripTags(r.Name), cfg.Style);
             if (p == null) break;            // no free slot (cannot happen: want ≤ MaxPlaced)
-            p.Name = StripTags(r.Name);
+            string nm = StripTags(r.Name);
+            if (!string.Equals(p.Name, nm, StringComparison.Ordinal)) { p.Name = nm; _rowNameStr[p.Slot] = null; }
             p.Size = cfg.Size;
             _placedKeys.Add(k);
             foreach (int m in r.Members) _placedByMember.TryAdd(PKey(r.Kind, m), p);

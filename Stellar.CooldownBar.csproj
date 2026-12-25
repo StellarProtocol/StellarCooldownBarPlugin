@@ -19,10 +19,13 @@
          Prebuild / FixedHeight. Players need framework >= 2.30.0. -->
     <!-- 2.33.0: IPluginServices.GameText (IGameText) — the framework's central translated buff text replaces the
          embedded BuffTable.json (issue #18). Players need framework >= 2.33.0. -->
+    <!-- 2.36.0 (2.5.0 show-all / Floating / profiles): rounded gradient BarElement + LabelOutline / LabelInset and
+         StackLayer.Rect (2.34) for the Floating Bar row, IWindowSizeLimits (2.33) to lock its height, ComboBoxElement
+         rows with RightText + Dot (2.36) for the profile picker. Players need framework >= 2.36.0. -->
     <!-- All three packages move together (one ABI). -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.33.0" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.33.0" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.33.0" />
+    <PackageReference Include="Stellar.Abstractions"       Version="2.36.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.36.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.36.0" />
   </ItemGroup>
 
   <!-- Settings-gear icon (read by LogicalName for the mini-HUD header button). Without it the published DLL

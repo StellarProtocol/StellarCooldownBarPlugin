@@ -60,6 +60,7 @@
   "cd.n.skills.one": "{0} skill",
   "cd.placed.full": "Max {0} placed. Untick one first.",
   "cd.placed.note": "Placed shows only the ticked effects, each as its own tile.",
+  "cd.row.stacks": "{0}x {1}",
   "cd.search.buffs": "Search buffs…",
   "cd.search.debuffs": "Search debuffs…",
   "cd.search.skills": "Search skills…",

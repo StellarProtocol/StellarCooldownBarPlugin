@@ -32,6 +32,7 @@ public class PlaceholderBuffTests
         public string? GetName(GameTextKind kind, int id) => Rows.TryGetValue(id, out var r) ? r.Name : null;
         public string? GetDesignName(GameTextKind kind, int id) => Rows.TryGetValue(id, out var r) ? r.Design : null;
         public string? GetDescription(GameTextKind kind, int id) => null;
+        public EffectCategory GetEffectCategory(int buffId) => default;
         public bool IsPlaceholderName(string? name) => string.IsNullOrWhiteSpace(name) || name == PhEn || name == PhCn;
         public string ResolveDisplayName(GameTextKind kind, int id, string? gameName, out bool isDesignFallback)
         {
