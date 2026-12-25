@@ -65,6 +65,7 @@
   "cd.sec.profile": "Profile",
   "cd.sec.profileHint": "per character",
   "cd.sel.hidden": "hidden",
+  "cd.sel.hiddenFilter": "Hidden",
   "cd.settings.title": "Cooldown Bar",
   "cd.size": "Size",
   "cd.size.default": "Default",

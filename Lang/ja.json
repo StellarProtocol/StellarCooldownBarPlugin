@@ -65,6 +65,7 @@
   "cd.sec.profile": "プロフィール",
   "cd.sec.profileHint": "キャラクターごと",
   "cd.sel.hidden": "非表示",
+  "cd.sel.hiddenFilter": "非表示",
   "cd.settings.title": "クールダウンバー",
   "cd.size": "サイズ",
   "cd.size.default": "既定",

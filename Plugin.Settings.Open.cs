@@ -83,6 +83,9 @@ public sealed partial class Plugin
 
     private void OpenSettings(Func<IWindowControl?> anchor)
     {
+        // A fresh open shows the ALWAYS SHOW list from the top, re-sorted (picks made last time float up) and rebound —
+        // the VirtualList keeps its scroll while hidden, so without this it reopened mid-list. One re-filter per open.
+        if (!_settings.IsShown) ReapplyActiveFilter();   // Plugin.Settings.Show.cs
         _settings.SetVisible(true);
         _settings.BringToFront();
         (_settingsCentre ??= new CentreBurst(_settings, _services.Framework, SettingsWindowH)).Start(anchor);

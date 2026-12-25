@@ -65,6 +65,7 @@
   "cd.sec.profile": "프로필",
   "cd.sec.profileHint": "캐릭터별",
   "cd.sel.hidden": "숨김",
+  "cd.sel.hiddenFilter": "숨김",
   "cd.settings.title": "쿨타임 바",
   "cd.size": "크기",
   "cd.size.default": "기본",

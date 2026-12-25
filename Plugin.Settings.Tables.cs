@@ -6,7 +6,8 @@ using Stellar.Abstractions.Services;
 namespace Stellar.CooldownBar;
 
 // The Always-show list's data: every SkillTable / BuffTable row (hidden ones included, tagged — 2.5.0), loaded by the
-// sliced jobs in Plugin.Settings.TableLoad.cs, plus the per-kind search filter. Picked rows float to the top.
+// sliced jobs in Plugin.Settings.TableLoad.cs, plus the per-kind search filter and the "Hidden" list filter (Plugin.Settings.Show.cs).
+// Picked rows float to the top.
 public sealed partial class Plugin
 {
     // ≥ the rows the two-column window's ≈426 px list can show at once (15.2 → up to 17 partly visible) + 1 margin row.
@@ -101,7 +102,7 @@ public sealed partial class Plugin
     {
         _stFilter = text; _stOffset = 0;
         _selVersion++; _selScrollReset = true;   // re-sorted rows: slot caches + counts recompute, list back to the top
-        SettingsFilter(text, _stIds, _stNames, _stDescs, null, _stHidden, _stCount, _selection.IsCooldownTracked,
+        SettingsFilter(text, _stIds, _stNames, _stDescs, null, _stHidden, _stCount, _selection.IsCooldownTracked, _listShowHidden,
             out _stFiltIds, out _stFiltNames, out _stFiltDescs, out _, out _stFiltHidden, out _stFiltCount);
     }
 
@@ -110,6 +111,7 @@ public sealed partial class Plugin
         _dtFilter = text; _dtOffset = 0;
         _selVersion++; _selScrollReset = true;
         SettingsFilter(text, _dtIds, _dtNames, _dtDescs, _dtMembers, _dtHidden, _dtCount, _isDebuffTrackedFn ??= _selection.IsDebuffTracked,
+            _listShowHidden,
             out _dtFiltIds, out _dtFiltNames, out _dtFiltDescs, out _dtFiltMembers, out _dtFiltHidden, out _dtFiltCount);
     }
 
@@ -118,13 +120,17 @@ public sealed partial class Plugin
         _btFilter = text; _btOffset = 0;
         _selVersion++; _selScrollReset = true;
         SettingsFilter(text, _btIds, _btNames, _btDescs, _btMembers, _btHidden, _btCount, _isBuffTrackedFn ??= IsBuffTrackedOrGrouped,
+            _listShowHidden,
             out _btFiltIds, out _btFiltNames, out _btFiltDescs, out _btFiltMembers, out _btFiltHidden, out _btFiltCount);
     }
 
     // Search (case-insensitive "contains") + a stable sort that floats picked rows to the top. Skills pass no members
     // (a row = its id); debuffs / buffs pass their name groups (a row is picked only when EVERY member is).
-    private static void SettingsFilter(string text, int[] srcIds, string[] srcNames, string[] srcDescs, int[][]? srcMembers,
-        bool[] srcHidden, int srcCount, Func<int, bool> isTracked,
+    // `showHidden` = the list's "Hidden" chip (owner 2026-12-25): off drops the rows tagged hidden EXCEPT picked ones (a
+    // pick must stay reachable to untick it); on lists everything. List-only: counts, the bar and picks never read it.
+    // Internal for the unit tests (tests/…/ListFilterTests.cs).
+    internal static void SettingsFilter(string text, int[] srcIds, string[] srcNames, string[] srcDescs, int[][]? srcMembers,
+        bool[] srcHidden, int srcCount, Func<int, bool> isTracked, bool showHidden,
         out int[] ids, out string[] names, out string[] descs, out int[][] members, out bool[] hidden, out int count)
     {
         var q = text?.Trim() ?? "";
@@ -133,6 +139,7 @@ public sealed partial class Plugin
         {
             if (q.Length > 0 && srcNames[i].IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
             bool picked = srcMembers != null ? GroupAllTracked(srcMembers[i], isTracked) : isTracked(srcIds[i]);
+            if (!showHidden && !picked && i < srcHidden.Length && srcHidden[i]) continue;
             (picked ? top : rest).Add(i);
         }
         top.AddRange(rest);

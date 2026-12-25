@@ -70,17 +70,19 @@ public sealed partial class Plugin
     // itself at the 100 px default — MinimalNameplate, measured 64×24 in both states in-game 2026-11-07).
     private const float ChipHeight = 24f;
 
-    private HudElement ChipShell(HudElement label, Func<ColorRgba> fill, HoverFlag hover, Action onClick, float width)
+    // `height` (default the 24 px chip): the list's "Hidden" filter chip passes 28 to match the search field beside it.
+    private HudElement ChipShell(HudElement label, Func<ColorRgba> fill, HoverFlag hover, Action onClick, float width,
+        float height = ChipHeight)
         => new BubbleElement(new SelectableElement(
             new RowElement(new HudElement[]
             {
-                new SpacerElement(0f, ChipHeight),   // height strut = the side (house rule 4: no stacked spacers)
+                new SpacerElement(0f, height),   // height strut = the side (house rule 4: no stacked spacers)
                 label,
             }, Gap: 0.01f, Justify: RowJustify.Center),
             OnClick: onClick) { Bare = true, OnHover = over => hover.On = over })
         {
             FillColorFn = () => Fade(hover.On ? HoverFill(fill()) : fill()),
-            CornerRadius = RoundRadius(ChipHeight), PaddingX = 0f, PaddingY = 0f, MaxWidth = width,
+            CornerRadius = RoundRadius(height), PaddingX = 0f, PaddingY = 0f, MaxWidth = width,
         };
 
     private ColorRgba ChipOnFill() => Over(AccentColor() with { A = AccentWashAlpha }, PanelColor());
