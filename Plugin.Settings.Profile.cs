@@ -36,6 +36,11 @@ public sealed partial class Plugin
     private const float ProfFieldW = PanelInnerW - (ProfSaveLabelW + 2f * PillPadX) - (ProfCancelLabelW + 2f * PillPadX) - 2f * 6f;
     private const float StartCopyW     = 190f;
     private const float StartFreshW    = 90f;
+    // The list is wider than the 116 px trigger: at the trigger's width a row (dot slot + padding + gaps) left the name
+    // ~0–12 px beside the rigid right text — "TestA · 1 character" showed only "1 character" and Default's "this character"
+    // overran the name (in-game 2026-12-25). 240 leaves the name ≥ ~100 px next to the longest right text (fil
+    // "character na ito"); a longer name ellipsizes. The card is clamped to the screen by the framework.
+    private const float ProfListW      = 240f;
 
     private enum ProfEdit { None, New, Rename }
     private ProfEdit _profEdit;
@@ -56,6 +61,7 @@ public sealed partial class Plugin
             Caption = ProfileCaption,
             Selected = () => IndexOfProfile(_profId),
             OnPick = i => { if (i >= 0 && i < _store.Count) SwitchProfile(_store.Ids[i], remember: true); },
+            ListWidth = ProfListW,
         }, Weight: 1f),
         NeutralButton(() => _loc.T("cd.prof.new"), BeginNewProfile, ProfNewLabelW),
         NeutralButton(() => _loc.T("cd.prof.rename"), BeginRenameProfile, ProfRenameLabelW),
@@ -148,22 +154,20 @@ public sealed partial class Plugin
         return -1;
     }
 
-    // Read when the list opens.
+    // Read when the list opens. The model (name / mine / others) is ProfileRowModel — Unity-free and tested.
     private IReadOnlyList<ComboRow> ProfileRows()
     {
-        int mine = _profCharId != 0 ? _store.ProfileFor(_profCharId) : -1;
-        var rows = new List<ComboRow>(_store.Count);
-        foreach (int id in _store.Ids)
+        var model = ProfileRowModel.Build(_store, _profCharId, _loc.T("cd.prof.default"));
+        var rows = new List<ComboRow>(model.Count);
+        foreach (var r in model)
         {
-            string name = ProfileDisplayName(id);
-            int others = _store.CharCount(id) - (id == mine ? 1 : 0);
-            rows.Add(new ComboRow("<noparse>" + name + "</noparse>")
+            rows.Add(new ComboRow("<noparse>" + r.Name + "</noparse>")
             {
-                SearchKey = name,
-                RightText = id == mine ? _loc.T("cd.prof.thisChar")
-                          : others > 0 ? _loc.TFormat(others == 1 ? "cd.prof.chars.one" : "cd.prof.chars", others)
+                SearchKey = r.Name,
+                RightText = r.Mine ? _loc.T("cd.prof.thisChar")
+                          : r.Others > 0 ? _loc.TFormat(r.Others == 1 ? "cd.prof.chars.one" : "cd.prof.chars", r.Others)
                           : null,
-                Dot = id == mine ? SuccessColor() : null,
+                Dot = r.Mine ? SuccessColor() : null,
             });
         }
         return rows;

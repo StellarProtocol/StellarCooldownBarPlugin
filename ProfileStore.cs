@@ -130,6 +130,9 @@ internal sealed class ProfileStore
     /// <summary>How many characters remember profile <paramref name="id"/>.</summary>
     public int CharCount(int id) { int n = 0; foreach (var v in _byChar.Values) if (v == id) n++; return n; }
 
+    /// <summary>True when <paramref name="charId"/> is remembered as using <paramref name="id"/> (so it is one of <see cref="CharCount"/>).</summary>
+    public bool Remembers(long charId, int id) => charId != 0 && _byChar.TryGetValue(charId, out int cur) && cur == id;
+
     /// <summary>Records that <paramref name="charId"/> uses <paramref name="id"/> (and that it is the last active one).
     /// Saves only on a change.</summary>
     public void Remember(long charId, int id)
