@@ -14,10 +14,59 @@ public sealed partial class Plugin
     private float _bgOpacity => _prof.BgOpacity;
     private bool  _hideEmpty => _prof.HideEmpty;
 
+    private ProfileStore _store = null!;
+    private int _profId;
+    private long _profCharId;   // the CharId the active profile was chosen for (0 = none yet / logged out)
+
     private void InitProfile()
     {
-        _prof = CooldownBarProfile.LoadOrMigrate(_cfg);   // one-time versioned migration on the first 2.5.0 start
+        // One-time versioned migration on the first 2.5.0 start (→ "Default"); then the profile used last, until the
+        // logged-in character is known (TickProfileChar).
+        _store = ProfileStore.Open(_cfg, out _prof, out _profId);
+        _profPrefix = CooldownBarProfile.Prefix(_profId);
         ApplyReadMode();
+    }
+
+    // OnUpdate, first thing (before the 10 Hz read), so the first in-world tick already draws the right profile.
+    // CharId comes from the character record (known before the world entity syncs) and resets to 0 on logout, so a
+    // relog / character change shows up as a new value. Silent: no toast. One long compare per tick otherwise.
+    private void TickProfileChar()
+    {
+        long cid = _services.PlayerState.CharId;
+        if (cid == _profCharId) return;
+        _profCharId = cid;
+        if (cid == 0) return;
+        SwitchProfile(_store.ProfileFor(cid), remember: false);
+    }
+
+    // Choosing a profile (Settings dropdown) switches at once and records it for the current character.
+    // Everything re-applies live, on this call only (no per-frame work): the bar's next 10 Hz read uses the new picks;
+    // Floating windows re-sync by diff (an item in both profiles keeps its window — positions are shared); the Bar
+    // presence, the buff-list source, the stale-id conversion and the list sort follow.
+    private void SwitchProfile(int id, bool remember)
+    {
+        if (!_store.Exists(id)) id = ProfileStore.DefaultId;
+        if (remember) _store.Remember(_profCharId, id);
+        if (id == _profId) return;
+        FlushBgSave();                               // a pending slider value belongs to the profile we leave
+        _prof = _store.Load(id);
+        _profId = id;
+        _profPrefix = CooldownBarProfile.Prefix(id);
+        if (!remember) _store.Remember(0, id);      // "used last" only (the character's choice is untouched)
+        ReapplyProfile();
+    }
+
+    private void ReapplyProfile()
+    {
+        _isDebuffTrackedFn = _isBuffTrackedFn = null;   // bound to the old selection
+        ApplyReadMode();
+        _normDone = false;                              // convert stale ids of this profile too (Plugin.Normalize.cs)
+        _placedSyncVer = -1;
+        OnTrackedChanged();                             // Bar presence + Floating set
+        CloseItemWindow();                              // it edited a row of the old profile
+        if (_stBaseLoaded) ApplySkillTabFilter(_stFilter);
+        if (_buffTabLoaded) { ApplyDebuffTabFilter(_dtFilter); ApplyBuffTabFilter(_btFilter); }
+        _selVersion++;
     }
 
     // One click = one save (selection-change path; never per frame).

@@ -149,6 +149,7 @@ public sealed partial class Plugin : IStellarPlugin
     private void OnUpdate(float deltaTime)
     {
         var perfUpdate = CdPerf.Begin();   // Plugin.Perf.cs — default (no Stopwatch read) unless the probe is on
+        TickProfileChar();   // Plugin.Profile.cs — the logged-in character's profile, before anything reads it
         // Only read buff/CD state when the bar is actually visible, and at 10 Hz — not every frame.
         // RefreshActiveBuffs walks the buff lists via reflection; running it every frame (even while the bar is
         // hidden) was a steady combat-time GC source. The window's Funcs still draw every frame from the last-built
