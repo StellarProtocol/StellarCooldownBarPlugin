@@ -144,7 +144,7 @@ internal static partial class BuffTrackPatch
         ResetTableCaches();   // Tables.cs
         _loggedError = _diagLogged = false;
         _lastDemandTick = 0; _cachedPlayerUuid = 0; _playerUuidTick = 0;
-        _live.Clear(); _stale.Clear();
+        _live.Clear(); _stale.Clear(); PickedIds.Clear();
     }
 
     internal static void RefreshActiveBuffs()
@@ -182,6 +182,8 @@ internal static partial class BuffTrackPatch
                 }
                 catch (Exception ex) { LogError("server list", ex); }
             }
+            try { UpsertAlwaysShown(_localBuffComp, live); }   // Tables.cs — curated AlwaysShow ids while Show-hidden is off
+            catch (Exception ex) { LogError("always-shown", ex); }
         }
 
         if (_localClientBuffComp != null)

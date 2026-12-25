@@ -6,36 +6,46 @@ using Stellar.Abstractions.Services;
 namespace Stellar.CooldownBar;
 
 /// <summary>
-/// Settings window, house style (approved redesign 2026-11-13, <c>_scratch\prototypes\cooldownbar-redesign*.{md,html}</c>).
-/// A fixed-size 420 px GlassMenu window, opened by F8 / the bar's gear / the launcher tile:
-///   ToolHeader: [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Showing 2 skills · 11 debuffs · 342 buffs"]
-///   DISPLAY panel: Show as [Bar] [Placed] [?] · Background slider (Bar) / Size chips (Placed) · Hidden effects [Off/On] [?]
-///   WHAT TO SHOW panel: kind chips · mode chips + [?] · search + ✕ · list (or "No … match") · footer / Untick-all confirm
-/// The WHAT TO SHOW panel: Plugin.Settings.Show.cs; rows: Plugin.Settings.Rows.cs; row flash / footer / Untick all:
-/// Plugin.Settings.Feedback.cs; "?" popover: Plugin.Settings.Help.cs; table load + filter: Plugin.Settings.Tables.cs;
-/// Placed-mode rows, size chip + popover: Plugin.Settings.Placed.cs; open / close: Plugin.Settings.Open.cs.
-/// Tables load lazily the first time the window is SHOWN (game tables may not be ready at plugin init). A toggle writes
-/// the config at once; the bar reflects it on its next 10 Hz rebuild.
+/// Settings window, house style (approved 2026-12-25, <c>_scratch\prototypes\cooldownbar-showall-floating-APPROVED.md</c>).
+/// A fixed-size two-column GlassMenu window (826 × 638; owner 2026-12-25: the one-column 420 × 912 was too tall), opened by
+/// F8 / the bar's gear / the launcher tile:
+///   ToolHeader (full width): [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Profile: Default · Bar: all buffs + 4 picked · Floating: 2"]
+///   left column, top to bottom:
+///     PROFILE (per character): picker + New / Rename / Delete (Plugin.Settings.Profile.cs)
+///     SHOW AUTOMATICALLY (on the Bar): Show all skill cooldowns / buffs / debuffs, each with an indented Show hidden items
+///     DISPLAY: Bar background · Hide when empty · Floating default size · Show names on tiles
+///   right column, the full column height:
+///     ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
+/// SHOW AUTOMATICALLY: Plugin.Settings.Auto.cs; ALWAYS SHOW: Plugin.Settings.Show.cs; rows: Plugin.Settings.Rows.cs; where
+/// chip + gear: Plugin.Settings.Where.cs; "?" popover: Plugin.Settings.Help.cs;
+/// tables + filter: Plugin.Settings.Tables.cs; the Item window: Plugin.Item*.cs; open / close: Plugin.Settings.Open.cs.
+/// Tables load lazily the first time the window is SHOWN (game tables may not be ready at plugin init). Every change edits
+/// the active profile and is saved at once; the bar reflects it on its next 10 Hz rebuild.
 /// </summary>
 public sealed partial class Plugin
 {
-    // Window: 420 wide, FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the empty note, the
-    // Untick-all confirm, feedback — can grow or shrink it (house rule 14). Height = title bar 32 + body padding 2×12 +
-    // header ≈42 + DISPLAY panel ≈136 (padding 16 + caption ≈18 + 3 rows of 28 + 3 gaps of 6) + WHAT TO SHOW panel
-    // without its list ≈144 (padding 16 + caption ≈18 + kind chips 24 + mode row 24 + search 28 + footer 28 + 5 gaps of
-    // 6) + 2 gaps of 10 = 398 + the list. 654 → the list gets ≈256 (9 rows, the prototype's list height); the confirm
-    // block (≈90, vs the 28 px footer) takes 62 of that → 7 rows. (620 before the DISPLAY mode row of Placed mode.) The list viewport is FLEXIBLE (ConditionalElement Fill, base
-    // 6 rows): it takes the column's spare height, so the footer ↔ confirm swap moves the list's bottom edge, never the
-    // window's (TargetLens Select-window recipe).
-    private const float SettingsWindowW = 420f;
-    private const float SettingsWindowH = 654f;
-    private const float SettingsGap     = 10f;   // between header / panels (the prototype's 10)
+    // Window: two equal 396 px columns (the old one-column body, so every panel keeps its 376 px inside) + a 10 px column
+    // gap + body padding 2×12 = 826 wide. FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the
+    // empty note, the New form, feedback — can grow or shrink it (house rule 14).
+    // Left column = PROFILE ≈68 (padding 16 + caption 18 + one 28 px row + gap) + SHOW AUTOMATICALLY ≈238 (padding 16 +
+    // caption ≈18 + 6 rows of 28 + 6 gaps of 6) + DISPLAY ≈170 (padding 16 + caption + 4 rows of 28 + 4 gaps) + 2 gaps of 10
+    // = 496; New adds PROFILE's 34 px "Start from" row → 530, the tallest state, so the window is sized for it (in the
+    // other states the spare 34 px sits under DISPLAY; the right column never changes).
+    // Height = title bar 32 + body padding 2×12 + header ≈42 + gap 10 + 530 = 638.
+    // The right column is ONE panel, ALWAYS SHOW, stretched to the full 530: its list viewport is FLEXIBLE (ConditionalElement
+    // Fill, TargetLens Select-window recipe) and gets 530 − ≈104 (padding 16 + caption 18 + kind chips 24 + search 28 + 3
+    // gaps) ≈ 426 → 15 rows (was 7).
+    private const float SettingsColumnW = 396f;
+    private const float SettingsWindowW = 2f * SettingsColumnW + SettingsGap + 24f;   // 826
+    private const float SettingsWindowH = 638f;
+    private const float SettingsGap     = 10f;   // between header / panels / the two columns (the prototype's 10)
     private const float PanelGap        = 6f;    // inside a panel
-    // Body 396 (420 − 2×12) − panel padding 2×10 = 376 inside a panel.
-    private const float PanelInnerW     = SettingsWindowW - 24f - 20f;
+    // Column 396 − panel padding 2×10 = 376 inside a panel.
+    private const float PanelInnerW     = SettingsColumnW - 20f;
     private const float SettingsRowH    = 28f;
     private const float BgLabelW        = 110f;  // the prototype's fixed label column ("Background", th "พื้นหลัง")
     private const float BgValueW        = 40f;   // bold "100%"
+    private const float SizeChipW       = 40f;   // "125%" bold 13 ≈ 36
 
     private IWindowControl BuildAndRegisterSettings()
         => _services.Windows.Register(new WindowRegistration(
@@ -52,82 +62,86 @@ public sealed partial class Plugin
                 // Gameplay tool: draw only while in-world, and hide during loading screens.
                 ShouldRender = () => _services.ClientState.Phase == GamePhase.World
                                      && (_services.ClientState.UiState & GameUIState.Loading) == 0,
-                // Framework pre-build (fw 2.30.0): the 14-row pool is built at the title screen and filled off-screen
+                // Framework pre-build (fw 2.30.0): the 18-row pool is built at the title screen and filled off-screen
                 // once in the world, so the first open is a re-show. The value lambdas only read plugin fields (+ _loc);
                 // the table loads AND the list rows wait for a real show (SelListCount reports 0 while hidden), so the
-                // fill never runs the reflection walks or binds 14 rows + icon loads in one frame.
+                // fill never runs the reflection walks or binds 18 rows + icon loads in one frame.
                 Prebuild = true,
             },
             BuildSettingsRoot(),
             OnClose: CloseSettings));
 
-    private HudElement BuildSettingsRoot() => new ColumnElement(new HudElement[]
+    // The whole content sits in the modal confirm host (profile Delete): its scrim covers the window body.
+    private HudElement BuildSettingsRoot() => new ConfirmHostElement(new ColumnElement(new HudElement[]
     {
         ToolHeader("hourglass-24.png", () => _loc.T("cd.settings.title"), SettingsStatus),
-        BuildDisplaySection(),
-        BuildShowSection(),   // Plugin.Settings.Show.cs
-    }, Gap: SettingsGap);
+        new RowElement(new HudElement[]
+        {
+            SettingsColumn(new HudElement[]
+            {
+                BuildProfileSection(),   // Plugin.Settings.Profile.cs
+                BuildAutoSection(),      // Plugin.Settings.Auto.cs
+                BuildDisplaySection(),
+            }),
+            SettingsColumn(new HudElement[] { BuildShowSection() }),   // Plugin.Settings.Show.cs
+        }, Gap: SettingsGap),
+    }, Gap: SettingsGap), _confirm);
+
+    // A fixed-width column that takes the row's FULL height and lays out from the top: a Row centres its children
+    // vertically, so each column sits in an always-true Conditional with Fill (KB WindowBuilder-Patterns "Two-column
+    // settings window", ChatTools). The Fill also passes the window's spare height down, so the right column's ALWAYS SHOW
+    // panel (whose list is itself a Fill Conditional) stretches to the left column's height.
+    private static HudElement SettingsColumn(HudElement[] panels) => new CellElement(
+        new ConditionalElement(static () => true, new ColumnElement(panels, Gap: SettingsGap), Fill: true),
+        Width: SettingsColumnW);
 
     // Opening / closing / the per-tick UI work: Plugin.Settings.Open.cs.
 
     // ── header status ─────────────────────────────────────────────────────────────────────────────────────────────
-    private readonly FmtCache[] _countFmt = { new(), new(), new() };
-    private readonly StrFmtCache _statusFmt = new();
-    private readonly StrFmtCache[] _statusPartFmt = { new(), new(), new() };
-    private readonly StrFmtCache _statusMixedFmt = new();
+    // "Profile: Raid · Bar: all buffs + 4 picked · Floating: 2": the types with Show all on (one phrase per combination, so each locale
+    // words it naturally), the picked rows that show on the Bar (incl. Floating ones over the cap), and the Floating
+    // windows. Counts are grouped rows (Plugin.Settings.Rows.cs EnsureTickCounts) — "…" until the tables are loaded.
+    // Every part is a cached format compared by reference: nothing is composed per refresh.
+    private readonly FmtCache _barPickedFmt = new();
+    private readonly StrFmtCache _barAutoFmt = new(), _statusFmt = new(), _statusProfFmt = new();
+    private readonly FmtCache _floatCountFmt = new();
 
-    // "1 skill" / "2 skills" per kind: a ".one" key for exactly 1 (en inflects; the other locales give both keys the same
-    // text). Cached per kind, so the same instance comes back until the count or the language changes.
-    private string CountPhrase(int kind, int n)
-    {
-        string key = kind == 0 ? (n == 1 ? "cd.n.skills.one"  : "cd.n.skills")
-                   : kind == 1 ? (n == 1 ? "cd.n.debuffs.one" : "cd.n.debuffs")
-                   :             (n == 1 ? "cd.n.buffs.one"   : "cd.n.buffs");
-        return _countFmt[kind].Get(_loc.T(key), n);
-    }
-
-    // The ticked count per kind (the kind chips show the same numbers), worded by each kind's mode: a kind in
-    // "All except ticked" HIDES its ticked effects. All three in one mode → one verb: "Showing 2 skills · 11 debuffs ·
-    // 342 buffs" / "Hiding …"; mixed → a verb per kind: "Showing 1 skill · Hiding 4 debuffs · Showing 10 buffs".
-    // The count phrases are cached formats and the lines on top compare them by reference: nothing is composed per refresh.
     private string SettingsStatus()
     {
-        if (_placedMode) return PlacedStatus();       // "Placed: N effects" (Plugin.Settings.Placed.cs)
         if (!TickCountsReady) return PendingText;   // Plugin.Settings.Rows.cs — grouped counts only, never raw ids
-        bool hs = _selection.SkillMode  == TrackMode.ExcludeBelow;
-        bool hd = _selection.DebuffMode == TrackMode.ExcludeBelow;
-        bool hb = _selection.BuffMode   == TrackMode.ExcludeBelow;
-        var n0 = CountPhrase(0, _stTicked);
-        var n1 = CountPhrase(1, _dtTicked);
-        var n2 = CountPhrase(2, _btTicked);
-        if (hs == hd && hd == hb)
-            return _statusFmt.Get(_loc.T(hs ? "cd.settings.status.hide" : "cd.settings.status"), n0, n1, n2);
-        var p0 = _statusPartFmt[0].Get(_loc.T(hs ? "cd.status.hide" : "cd.status.show"), n0);
-        var p1 = _statusPartFmt[1].Get(_loc.T(hd ? "cd.status.hide" : "cd.status.show"), n1);
-        var p2 = _statusPartFmt[2].Get(_loc.T(hb ? "cd.status.hide" : "cd.status.show"), n2);
-        return _statusMixedFmt.Get("{0} · {1} · {2}", p0, p1, p2);
+        int mask = (_prof.ShowAll[0] ? 1 : 0) | (_prof.ShowAll[1] ? 2 : 0) | (_prof.ShowAll[2] ? 4 : 0);
+        string bar = mask == 0
+            ? _barPickedFmt.Get(_loc.T("cd.st.picked"), _barPicked)
+            : _barPicked == 0 ? _loc.T(AutoKeys[mask])
+            : _barAutoFmt.Get(_loc.T("cd.st.autoPicked"), _loc.T(AutoKeys[mask]), _barPickedFmt.Get("{0}", _barPicked));
+        // At the cap the count reads "50 / 50" (a number pair, not localized), so the user sees why Floating is refused.
+        var line = _statusFmt.Get(_loc.T("cd.st.line"), bar,
+            _floatCountFmt.Get(_placedCount >= MaxPlaced ? "{0} / {1}" : "{0}", _placedCount, MaxPlaced));
+        return _statusProfFmt.Get(_loc.T("cd.st.profile"), ProfileDisplayName(_profId), line);
     }
 
+    // Show-all phrase per type mask (1 = skills, 2 = debuffs, 4 = buffs).
+    private static readonly string[] AutoKeys =
+        { "", "cd.st.all.1", "cd.st.all.2", "cd.st.all.3", "cd.st.all.4", "cd.st.all.5", "cd.st.all.6", "cd.st.all.7" };
+
     // ── DISPLAY panel ─────────────────────────────────────────────────────────────────────────────────────────────
-    // [Show as: Bar / Placed] · Bar → Background, Placed → Size (there is no bar panel to colour) · Hide when empty (Bar
-    // only) · Hidden effects. The Background/Size row is two complete 28 px rows swapped by a Conditional. "Hide when
-    // empty" collapses in Placed mode (placed tiles already hide while inactive); the window's fixed height gives the
-    // freed 34 px to the flexible list below.
+    // Bar background · Hide when empty · Floating default size · Show names on tiles. (The 2.4 "Show as Bar / Placed" pills and the global
+    // "Hidden effects" chip are gone: Show on is per item, Show hidden per type.)
     private HudElement BuildDisplaySection() => SectionPanel(() => _loc.T("cd.sec.display"), () => _loc.T("cd.sec.displayHint"),
         new HudElement[]
         {
-            DisplayModeRow(),   // Plugin.Settings.Placed.cs
-            new ConditionalElement(() => _placedMode, PlacedSizeRow(), BackgroundRow()),
-            new ConditionalElement(() => !_placedMode, SettingRow(
+            BackgroundRow(),
+            SettingRow(
                 new CellElement(new TextElement(() => _loc.T("cd.hideEmpty"), Color: () => TextColor(), NoWrap: true)
                     { Ellipsize = true }, Weight: 1f),
                 OnOffChip(() => _hideEmpty, SetHideEmpty),
-                HelpDot("cd.hideEmpty", "cd.help.hideEmpty", "cd.sec.display"))),
+                HelpDot("cd.hideEmpty", "cd.help.hideEmpty", "cd.sec.display")),
+            FloatSizeRow(),
             SettingRow(
-                new CellElement(new TextElement(() => _loc.T("cd.showHidden"), Color: () => TextColor(), NoWrap: true)
+                new CellElement(new TextElement(() => _loc.T("cd.tileNames"), Color: () => TextColor(), NoWrap: true)
                     { Ellipsize = true }, Weight: 1f),
-                OnOffChip(() => _showHidden, SetShowHidden),
-                HelpDot("cd.showHidden", "cd.help.hidden", "cd.sec.display")),
+                OnOffChip(() => _prof.ShowTileNames, SetTileNames),
+                HelpDot("cd.tileNames", "cd.help.tileNames", "cd.sec.display")),
         });
 
     private HudElement BackgroundRow() => SettingRow(
@@ -137,6 +151,29 @@ public sealed partial class Plugin
         new CellElement(new TextElement(BgPercent, Color: () => TextColor(), Align: TextAlign.Right, NoWrap: true,
             FontSize: 13) { Bold = true }, Width: BgValueW),
         HelpDot("cd.bg", "cd.help.bg", "cd.sec.display"));
+
+    // "Floating default size" + five chips: the size every Floating item follows unless it has its own.
+    private HudElement FloatSizeRow()
+    {
+        var chips = new HudElement[PlacedSizes.Length];
+        for (int i = 0; i < PlacedSizes.Length; i++)
+        {
+            int pct = PlacedSizes[i]; string label = SizeLabels[i];
+            chips[i] = StateChip(() => label, () => label, () => _prof.FloatSize == pct, () => SetFloatSize(pct), SizeChipW);
+        }
+        return SettingRow(
+            new CellElement(new TextElement(() => _loc.T("cd.floatSize"), Color: () => TextColor(), NoWrap: true)
+                { Ellipsize = true }, Weight: 1f),
+            new RowElement(chips, Gap: 4f));
+    }
+
+    private static readonly string[] SizeLabels = { "75%", "100%", "125%", "150%", "200%" };
+
+    private static string SizeLabel(int pct)
+    {
+        int i = Array.IndexOf(PlacedSizes, pct);
+        return i >= 0 ? SizeLabels[i] : string.Empty;
+    }
 
     // A 28 px row: a fixed strut pins the height, the real content sits in one weighted cell. The strut lives in its OWN
     // fixed cell beside the content (a zero-width SpacerElement inside a RowElement is stretchy and would steal width
@@ -156,62 +193,5 @@ public sealed partial class Plugin
         int p = (int)MathF.Round(_bgOpacity * 100f);
         if (p != _bgPctShown) { _bgPctShown = p; _bgPctText = p.ToString(CultureInfo.InvariantCulture) + "%"; }
         return _bgPctText;
-    }
-
-    // SliderElement calls this on EVERY drag frame, and a config Save is a file write — one per frame while dragging
-    // hitched the game thread. Apply live + set in memory now; write to disk ~0.5 s after the last change (BgSaveTick in
-    // OnUpdate), and flush on Dispose. Mirrors StatInspector 7fc445a (Plugin-Performance-Rules.md §5).
-    private const long BgSaveDelayMs = 500;
-    private long _bgSaveAt = -1;   // Environment.TickCount64 when the pending save is due; -1 = nothing pending
-
-    private void SetBgOpacity(float v)
-    {
-        if (v == _bgOpacity) return;
-        _bgOpacity = v;
-        _cfg.Set("bar.bg_opacity", v);
-        _bgSaveAt = Environment.TickCount64 + BgSaveDelayMs;
-    }
-
-    private void BgSaveTick()
-    {
-        if (_bgSaveAt < 0 || Environment.TickCount64 < _bgSaveAt) return;
-        FlushBgSave();
-    }
-
-    private void FlushBgSave()
-    {
-        if (_bgSaveAt < 0) return;
-        _bgSaveAt = -1;
-        _cfg.Save();
-    }
-
-    // Bar mode: hide the bar while it has no active tile (Plugin.cs BarHiddenWhenEmpty). One click → one save.
-    private void SetHideEmpty(bool on)
-    {
-        _hideEmpty = on;
-        _cfg.Set("bar.hide_empty", on);
-        _cfg.Save();
-    }
-
-    private void SetShowHidden(bool on)
-    {
-        _showHidden = on;
-        _cfg.Set("bar.show_hidden", on);
-        _cfg.Save();
-        BuffTrackPatch.ShowHidden = on;                       // bar reads full-vs-showed buff list
-
-        // The Name/Icon filter (and the buff-group label resolution) depends on this flag, so drop the loaded
-        // picker tables and rebuild them on next access, then re-apply the active search filters so an already-open
-        // list repopulates immediately — without needing to close and reopen the settings window.
-        ClearBarCaches();   // Plugin.Bar.Cache.cs — tile labels/icons re-resolve under the new mode
-        CancelTableLoads();  // an in-flight sliced walk read its rows under the old flag
-        _buffTabLoaded = false;
-        _stBaseLoaded  = false;
-        _seenDirty     = true;
-        EnsureSkillTabLoaded();
-        EnsureBuffTabLoaded();
-        ApplySkillTabFilter(_stFilter);
-        ApplyDebuffTabFilter(_dtFilter);
-        ApplyBuffTabFilter(_btFilter);
     }
 }

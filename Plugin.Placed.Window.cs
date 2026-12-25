@@ -11,7 +11,7 @@ namespace Stellar.CooldownBar;
 //   [tile]                  T1 at the effect's size: Default (the DISPLAY size) or its own override; each size is a
 //                           separately built variant (TileGeom) swapped by nested ConditionalElements — only the chosen
 //                           one is ever built (a Conditional builds a branch lazily on first show)
-// Window id "cooldownbar.placed.<kind>.<id>" is stable per effect, so the framework's layout storage keeps each
+// Window id "cooldownbar.placed.<kind>.<id>" (a Bar row: "cooldownbar.row.…") is stable per effect, so the framework's layout storage keeps each
 // position; Title = the effect name (the layout editor labels its outline with it). Visible ONLY while the effect is
 // active (ShouldRender reads the 10 Hz TileIdx — an O(1) read); the layout editor force-shows it regardless.
 public sealed partial class Plugin
@@ -31,7 +31,7 @@ public sealed partial class Plugin
     };
 
     private static string PlacedWindowId(PlacedEffect p)
-        => "cooldownbar.placed." + (p.Kind == TileKind.Cooldown ? "skill" : p.Kind == TileKind.Debuff ? "debuff" : "buff")
+        => (p.Style == FloatStyle.BarRow ? "cooldownbar.row." : "cooldownbar.placed.") + (p.Kind == TileKind.Cooldown ? "skill" : p.Kind == TileKind.Debuff ? "debuff" : "buff")
            + "." + p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private IWindowControl RegisterPlacedWindow(PlacedEffect p)
@@ -68,7 +68,13 @@ public sealed partial class Plugin
         float h = ChromePad * 2f + PlacedTagH + PlacedTagGap + tileH;             // 113 at 100 %
         int perCol = Math.Clamp((int)((ch - 80f) / (h + 4f)), 1, 6);
         int col = slot / perCol, row = slot % perCol;
-        return new WindowRect(cw / 2f + 140f + col * (w + 4f), ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, 0f);
+        // 50 slots (since 2026-12-25; 30 before) can run past the right edge (9 columns at 100 %): the columns that don't
+        // fit continue LEFTWARDS from the block's start, into the 280 px gap before the Bar-row block. Columns that fit
+        // keep the exact old spot, so LegacyGridPct's "still on the default spot?" check is unchanged for them.
+        float x0 = cw / 2f + 140f;
+        int fitCols = Math.Max(1, (int)((cw - 8f - x0 + 4f) / (w + 4f)));
+        float x = col < fitCols ? x0 + col * (w + 4f) : MathF.Max(8f, x0 - (col - fitCols + 1) * (w + 4f));
+        return new WindowRect(x, ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, 0f);
     }
 
     // ── keeping unmoved tiles on the grid when the grid size changes ──────────────────────────────────────────────
@@ -83,8 +89,8 @@ public sealed partial class Plugin
 
     private int PlacedGridPct()
     {
-        int m = _placedSize;
-        for (int s = 0; s < MaxPlaced; s++) if (_placed[s] is { } p) m = Math.Max(m, EffectiveSize(p));
+        int m = _prof.FloatSize;
+        for (int s = 0; s < MaxPlaced; s++) if (_placed[s] is { Style: FloatStyle.Tile } p) m = Math.Max(m, EffectiveSize(p));
         return m;
     }
 
@@ -116,7 +122,7 @@ public sealed partial class Plugin
         Func<int> slot = () => PlacedSlot(p);
         Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;
         Func<int> size = () => EffectiveSize(p);
-        HudElement Variant(int i) => BuildTile(slot, PlacedGeoms[i], fade);
+        HudElement Variant(int i) => BuildTile(slot, PlacedGeoms[i], fade, () => PlacedNameShown(p));
         var tile = new ConditionalElement(P(() => size() == 75), Variant(0),
                    new ConditionalElement(P(() => size() == 100), Variant(1),
                    new ConditionalElement(P(() => size() == 125), Variant(2),

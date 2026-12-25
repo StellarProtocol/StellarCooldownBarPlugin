@@ -70,53 +70,83 @@ public sealed partial class Plugin
     // itself at the 100 px default — MinimalNameplate, measured 64×24 in both states in-game 2026-11-07).
     private const float ChipHeight = 24f;
 
-    private HudElement ChipShell(HudElement label, Func<ColorRgba> fill, HoverFlag hover, Action onClick, float width)
+    // `height` (default the 24 px chip): the list's "Hidden" filter chip passes 28 to match the search field beside it.
+    private HudElement ChipShell(HudElement label, Func<ColorRgba> fill, HoverFlag hover, Action onClick, float width,
+        float height = ChipHeight)
         => new BubbleElement(new SelectableElement(
             new RowElement(new HudElement[]
             {
-                new SpacerElement(0f, ChipHeight),   // height strut = the side (house rule 4: no stacked spacers)
+                new SpacerElement(0f, height),   // height strut = the side (house rule 4: no stacked spacers)
                 label,
             }, Gap: 0.01f, Justify: RowJustify.Center),
             OnClick: onClick) { Bare = true, OnHover = over => hover.On = over })
         {
             FillColorFn = () => Fade(hover.On ? HoverFill(fill()) : fill()),
-            CornerRadius = RoundRadius(ChipHeight), PaddingX = 0f, PaddingY = 0f, MaxWidth = width,
+            CornerRadius = RoundRadius(height), PaddingX = 0f, PaddingY = 0f, MaxWidth = width,
         };
 
     private ColorRgba ChipOnFill() => Over(AccentColor() with { A = AccentWashAlpha }, PanelColor());
     private ColorRgba ChipOnText() => EnsureContrast(AccentColor(), ChipOnFill(), SolidMinContrast);
 
     // One chip, two complete states (on = bold accent on a 22 % accent wash, off = muted on the Tile). `onLabel` /
-    // `offLabel` are the label in each state (On / Off for a toggle, the same text for a choice chip).
-    private HudElement StateChip(Func<string> onLabel, Func<string> offLabel, Func<bool> on, Action click, float width)
+    // `offLabel` are the label in each state (On / Off for a toggle, the same text for a choice chip). `enabled` (optional,
+    // polled): false = the RECESSED chip (rule 22: sunken fill, faint label, no click) — same size, so nothing moves.
+    private HudElement StateChip(Func<string> onLabel, Func<string> offLabel, Func<bool> on, Action click, float width,
+        Func<bool>? enabled = null)
     {
         var hover = new HoverFlag();
-        return new CellElement(new ConditionalElement(on,
+        HudElement live = new ConditionalElement(on,
             ChipShell(DropBold(new TextElement(onLabel, Color: () => ChipOnText(),
                     Width: width, Align: TextAlign.Center, NoWrap: true, FontSize: 13) { Bold = true, Ellipsize = true }),
                 ChipOnFill, hover, click, width),
             ChipShell(new TextElement(offLabel, Color: () => MutedText(),
                     Width: width, Align: TextAlign.Center, NoWrap: true) { Ellipsize = true },
-                TileColor, hover, click, width)), Width: width);
+                TileColor, hover, click, width));
+        if (enabled != null) live = new ConditionalElement(enabled, live, RecessedChip(on, onLabel, offLabel, width));
+        return new CellElement(live, Width: width);
+    }
+
+    // The disabled chip (rule 22 RECESSED): black @28 % over the panel, faint label; the current value keeps its weight
+    // (bold when selected) so a disabled setting still reads what it is set to. No Selectable → no click, no hover.
+    private HudElement RecessedChip(Func<bool> on, Func<string> onLabel, Func<string> offLabel, float width)
+    {
+        HudElement Shell(HudElement label) => new BubbleElement(new RowElement(new HudElement[]
+            {
+                new SpacerElement(0f, ChipHeight),
+                label,
+            }, Gap: 0.01f, Justify: RowJustify.Center))
+        {
+            FillColorFn = () => Fade(DisabledFill(PanelColor())),
+            CornerRadius = RoundRadius(ChipHeight), PaddingX = 0f, PaddingY = 0f, MaxWidth = width,
+        };
+        return new ConditionalElement(on,
+            Shell(DropBold(new TextElement(onLabel, Color: () => DisabledLabel(PanelColor()),
+                Width: width, Align: TextAlign.Center, NoWrap: true, FontSize: 13) { Bold = true, Ellipsize = true })),
+            Shell(new TextElement(offLabel, Color: () => DisabledLabel(PanelColor()),
+                Width: width, Align: TextAlign.Center, NoWrap: true) { Ellipsize = true }));
     }
 
     // On/Off toggle chip: 64×24 in both states (spec + house StatusChip), wide enough for the longest On/Off translation
     // (fil "Nakabukas" ≈ 58 plain) — house rule 10. On = the status green (the prototype's .oo.on), not the accent.
     private const float OnOffChipW = 64f;
 
-    private HudElement OnOffChip(Func<bool> get, Action<bool> set)
+    // `enabled` (optional): false = recessed (e.g. "Show hidden items" while its "Show all" is Off).
+    private HudElement OnOffChip(Func<bool> get, Action<bool> set, Func<bool>? enabled = null)
     {
         var hover = new HoverFlag();
         void Click() => set(!get());
         ColorRgba OnFill() => Over(SuccessColor() with { A = AccentWashAlpha }, PanelColor());
-        return new CellElement(new ConditionalElement(get,
-            ChipShell(DropBold(new TextElement(() => _loc.T("cd.chip.on"),
+        Func<string> on = () => _loc.T("cd.chip.on"), off = () => _loc.T("cd.chip.off");
+        HudElement live = new ConditionalElement(get,
+            ChipShell(DropBold(new TextElement(on,
                     Color: () => EnsureContrast(SuccessColor(), OnFill(), SolidMinContrast),
                     Width: OnOffChipW, Align: TextAlign.Center, NoWrap: true, FontSize: 13) { Bold = true, Ellipsize = true }),
                 OnFill, hover, Click, OnOffChipW),
-            ChipShell(new TextElement(() => _loc.T("cd.chip.off"), Color: () => MutedText(),
+            ChipShell(new TextElement(off, Color: () => MutedText(),
                     Width: OnOffChipW, Align: TextAlign.Center, NoWrap: true) { Ellipsize = true },
-                TileColor, hover, Click, OnOffChipW)), Width: OnOffChipW);
+                TileColor, hover, Click, OnOffChipW));
+        if (enabled != null) live = new ConditionalElement(enabled, live, RecessedChip(get, on, off, OnOffChipW));
+        return new CellElement(live, Width: OnOffChipW);
     }
 
     // One choice of a segmented setting (mode: Only ticked / All except ticked): on = the current value.

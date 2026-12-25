@@ -8,6 +8,7 @@ namespace Stellar.CooldownBar.Tests;
 // Owner report 2026-11-20: Season-4 Potion/Cuisine buffs never showed on the bar ("0 active"). The saved selection held
 // only the Season-3 ids of the groups the owner ticked; Season 4 added 54 Potion + 24 Cuisine ids. A whole ticked name
 // group now keeps every member the game adds later — including for configs saved before this existed.
+[Collection(EffectTextGameTextCollection.Name)]
 public class SeasonGroupTrackingTests
 {
     private sealed class FakeConfig : IConfigSection

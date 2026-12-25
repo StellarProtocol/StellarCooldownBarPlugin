@@ -71,8 +71,7 @@ public sealed partial class Plugin
     private CentreBurst? _settingsCentre;
     private Func<IWindowControl?>? _barAnchorFn, _screenAnchorFn;   // bound once (no delegate per open)
 
-    // F8 / the bar's gear: toggle; opening centres on the bar. Hiding also drops the help tip, the size popover and a
-    // pending confirm.
+    // F8 / the bar's gear: toggle; opening centres on the bar. Hiding also closes the help tip and the Item window.
     private void ToggleSettings()
     {
         if (_settings.IsShown) CloseSettings();
@@ -84,6 +83,9 @@ public sealed partial class Plugin
 
     private void OpenSettings(Func<IWindowControl?> anchor)
     {
+        // A fresh open shows the ALWAYS SHOW list from the top, re-sorted (picks made last time float up) and rebound —
+        // the VirtualList keeps its scroll while hidden, so without this it reopened mid-list. One re-filter per open.
+        if (!_settings.IsShown) ReapplyActiveFilter();   // Plugin.Settings.Show.cs
         _settings.SetVisible(true);
         _settings.BringToFront();
         (_settingsCentre ??= new CentreBurst(_settings, _services.Framework, SettingsWindowH)).Start(anchor);
@@ -93,17 +95,17 @@ public sealed partial class Plugin
     {
         _settings.SetVisible(false);
         _settingsCentre?.Stop();
-        CancelUntickAll();
         CloseHelp();
-        CloseSizePopover();   // Plugin.Settings.Placed.cs
+        CloseItemWindow();   // Plugin.Item.cs
+        CancelProfileEdit(); // Plugin.Settings.Profile.cs — an unsaved New / Rename is dropped
     }
 
-    // OnUpdate: the help popover re-anchor, the centring burst and the confirm timeout. Each is a single compare when idle.
+    // OnUpdate: the help popover re-anchor, the centring bursts and the profile name form. Each is a single compare when idle.
     private void TickSettingsUi()
     {
         HelpRepositionTick();
-        SizePopRepositionTick();
         _settingsCentre?.Tick();
-        AdvanceUntickConfirm();   // Plugin.Settings.Feedback.cs
+        _itemCentre?.Tick();   // Plugin.Item.cs
+        TickProfileEdit();     // Plugin.Settings.Profile.cs — New / Rename: focus the name field, Esc = Cancel
     }
 }

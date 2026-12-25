@@ -5,7 +5,8 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.CooldownBar;
 
-/// <summary>How the checked list for a type is interpreted.</summary>
+/// <summary>How the checked list for a type was interpreted BEFORE 2.5.0 (Only ticked / All except ticked). Read only
+/// by the one-time migration (CooldownBarProfile.Migration.cs); the 2.5.0 model is Show all + per-item ShowOn.</summary>
 internal enum TrackMode
 {
     /// <summary>Show only items that are checked (default — preserves existing behaviour).</summary>
@@ -15,9 +16,11 @@ internal enum TrackMode
 }
 
 /// <summary>
-/// Persisted user selection for the CooldownBar: which skill cooldowns and which debuffs to show, plus an
-/// imagine opt-out set so auto-tracking an Imagine-lockout debuff never overrides a user who un-ticked it.
-/// Unity-free — unit-testable. Stored as int[] arrays in the "cooldownbar" config section.
+/// Persisted user selection for the CooldownBar: the "Always show" (picked) skill cooldowns, debuffs and buffs, each
+/// picked item's settings (<see cref="ItemCfg"/>: Show on / Floating style / size), plus an imagine opt-out set so
+/// auto-tracking an Imagine-lockout debuff never overrides a user who un-ticked it.
+/// Unity-free — unit-testable. Stored as arrays in the "cooldownbar" config section, under a key prefix (2.5.0: one
+/// prefix per profile, "p&lt;id&gt;."; the pre-2.5.0 keys have no prefix and are only READ, by the migration).
 /// </summary>
 internal sealed class CooldownBarSelection
 {
@@ -25,6 +28,38 @@ internal sealed class CooldownBarSelection
     private readonly HashSet<int> _debuffs = new();
     private readonly HashSet<int> _buffs   = new();
     private readonly HashSet<int> _imagineOptOut = new();
+
+    // Per picked MEMBER id (ShowRules.Key(kind, id)), non-default settings only — absent = ItemCfg.Default. Keyed per member
+    // (not per list row) so the bar's 10 Hz decision for a live effect needs no table (a group's row writes every member).
+    // A buff that is picked only through its NAME group (a member a later season adds) reads its group representative's.
+    private readonly Dictionary<long, ItemCfg> _items = new();
+
+    /// <summary>The settings of picked member <paramref name="id"/> (Default when it has none stored).</summary>
+    public ItemCfg Item(TileKind kind, int id)
+        => _items.TryGetValue(ShowRules.Key(kind, id), out var c) ? c : ItemCfg.Default;
+
+    /// <summary>True when <paramref name="id"/> has stored (non-default) settings.</summary>
+    public bool HasItem(TileKind kind, int id) => _items.ContainsKey(ShowRules.Key(kind, id));
+
+    /// <summary>Sets one member's settings (Default = forget). Call for every member of a list row.</summary>
+    public void SetItem(TileKind kind, int id, ItemCfg cfg)
+    {
+        long k = ShowRules.Key(kind, id);
+        if (cfg.IsDefault) _items.Remove(k); else _items[k] = cfg;
+    }
+
+    /// <summary>Every stored item (read-only view; enumerate, never mutate through it).</summary>
+    public IReadOnlyDictionary<long, ItemCfg> Items => _items;
+
+    /// <summary>The settings for a live buff: its own, else — picked through its name group only — the representative's.</summary>
+    public ItemCfg BuffItem(int baseId, string? rawName, Func<int, string> rawNameOf)
+    {
+        if (_items.TryGetValue(ShowRules.Key(TileKind.Buff, baseId), out var c)) return c;
+        if (_buffs.Contains(baseId) || _buffGroupReps.Count == 0 || !Groupable(rawName)) return ItemCfg.Default;
+        foreach (var rep in _buffGroupReps)
+            if (string.Equals(rawNameOf(rep), rawName, StringComparison.Ordinal)) return Item(TileKind.Buff, rep);
+        return ItemCfg.Default;
+    }
 
     public TrackMode SkillMode  { get; private set; } = TrackMode.IncludeOnly;
     public TrackMode DebuffMode { get; private set; } = TrackMode.IncludeOnly;
@@ -56,7 +91,7 @@ internal sealed class CooldownBarSelection
     // carries the same placeholder raw Name, while Settings groups them by their distinct translated NameDesign label
     // (Show hidden). Keyed on the raw name, ticking ONE such row ("Physical immunity BUFF") would count every hidden buff
     // as tracked. Those rows stay tracked by id only (2.4.2).
-    private static bool Groupable(string? rawName) => !string.IsNullOrEmpty(rawName) && !TranslatedBuffText.IsPlaceholderName(rawName);
+    private static bool Groupable(string? rawName) => !string.IsNullOrEmpty(rawName) && !EffectText.IsPlaceholderName(rawName);
 
     /// <summary>True when <paramref name="rawName"/> is the raw game name of a ticked group's representative.</summary>
     public bool IsBuffGroupTracked(string? rawName, Func<int, string> rawNameOf)
@@ -83,28 +118,28 @@ internal sealed class CooldownBarSelection
     /// then would lose a real group (Potion). An empty-named rep is inert anyway — <see cref="IsBuffGroupTracked"/>
     /// never matches an empty name.</summary>
     public int DropPlaceholderReps(Func<int, string> rawNameOf)
-        => _buffGroupReps.RemoveWhere(rep => TranslatedBuffText.IsPlaceholderName(rawNameOf(rep)));
+        => _buffGroupReps.RemoveWhere(rep => EffectText.IsPlaceholderName(rawNameOf(rep)));
 
-    /// <summary>Adds or removes <paramref name="skillId"/> from the tracked-cooldowns set.</summary>
+    /// <summary>Adds or removes <paramref name="skillId"/> from the tracked-cooldowns set. Removing forgets its settings.</summary>
     public void SetCooldown(int skillId, bool on)
     {
-        if (on) _skills.Add(skillId); else _skills.Remove(skillId);
+        if (on) _skills.Add(skillId); else { _skills.Remove(skillId); _items.Remove(ShowRules.Key(TileKind.Cooldown, skillId)); }
     }
 
-    /// <summary>Adds or removes <paramref name="baseId"/> from the tracked-buffs set.</summary>
+    /// <summary>Adds or removes <paramref name="baseId"/> from the tracked-buffs set. Removing forgets its settings.</summary>
     public void SetBuff(int baseId, bool on)
     {
-        if (on) _buffs.Add(baseId); else _buffs.Remove(baseId);
+        if (on) _buffs.Add(baseId); else { _buffs.Remove(baseId); _items.Remove(ShowRules.Key(TileKind.Buff, baseId)); }
     }
 
     /// <summary>
     /// Adds or removes <paramref name="baseId"/> from the tracked-debuffs set.
-    /// Removing records it in the imagine opt-out set; re-adding clears it.
+    /// Removing records it in the imagine opt-out set (and forgets its settings); re-adding clears it.
     /// </summary>
     public void SetDebuff(int baseId, bool on)
     {
         if (on) { _debuffs.Add(baseId); _imagineOptOut.Remove(baseId); }
-        else    { _debuffs.Remove(baseId); _imagineOptOut.Add(baseId); }
+        else    { _debuffs.Remove(baseId); _imagineOptOut.Add(baseId); _items.Remove(ShowRules.Key(TileKind.Debuff, baseId)); }
     }
 
     /// <summary>The raw tracked ids per kind (read-only views; enumerate, never mutate through them).</summary>
@@ -130,8 +165,8 @@ internal sealed class CooldownBarSelection
 
     /// <summary>"Untick all" for one kind. Debuffs go through <see cref="SetDebuff"/> so every cleared id is also
     /// recorded as an imagine opt-out — exactly like unticking each row by hand (auto-track never re-ticks them).</summary>
-    public void ClearSkills() => _skills.Clear();
-    public void ClearBuffs()  => _buffs.Clear();
+    public void ClearSkills() { foreach (var id in _skills.ToArray()) SetCooldown(id, false); }
+    public void ClearBuffs()  { foreach (var id in _buffs.ToArray()) SetBuff(id, false); }
     public void ClearDebuffs()
     {
         foreach (var id in _debuffs.ToArray()) SetDebuff(id, false);
@@ -147,38 +182,91 @@ internal sealed class CooldownBarSelection
         if (ShouldAutoTrackImagine(baseId)) _debuffs.Add(baseId);
     }
 
-    /// <summary>Populates a new <see cref="CooldownBarSelection"/> from a persisted config section.</summary>
-    public static CooldownBarSelection Load(IConfigSection cfg)
+    /// <summary>Populates a new <see cref="CooldownBarSelection"/> from a persisted config section. <paramref name="prefix"/>
+    /// "" = the pre-2.5.0 keys (+ their Only ticked / All except modes); "p&lt;id&gt;." = a 2.5.0 profile.</summary>
+    public static CooldownBarSelection Load(IConfigSection cfg, string prefix = "")
     {
         var sel = new CooldownBarSelection();
-        foreach (var id in cfg.Get("track.skills",        Array.Empty<int>()) ?? Array.Empty<int>()) sel._skills.Add(id);
-        foreach (var id in cfg.Get("track.debuffs",       Array.Empty<int>()) ?? Array.Empty<int>()) sel._debuffs.Add(id);
-        foreach (var id in cfg.Get("track.buffs",         Array.Empty<int>()) ?? Array.Empty<int>()) sel._buffs.Add(id);
-        var groups = cfg.Get<int[]?>("track.buffGroups", null);
+        foreach (var id in cfg.Get(prefix + "track.skills",        Array.Empty<int>()) ?? Array.Empty<int>()) sel._skills.Add(id);
+        foreach (var id in cfg.Get(prefix + "track.debuffs",       Array.Empty<int>()) ?? Array.Empty<int>()) sel._debuffs.Add(id);
+        foreach (var id in cfg.Get(prefix + "track.buffs",         Array.Empty<int>()) ?? Array.Empty<int>()) sel._buffs.Add(id);
+        var groups = cfg.Get<int[]?>(prefix + "track.buffGroups", null);
         if (groups != null)
             foreach (var rep in groups) sel._buffGroupReps.Add(rep);
         else
             // Saved before group tracking: a group whose EVERY Season-3 member is ticked was ticked as a whole.
             foreach (var (rep, members) in KnownSeasonGroups.Buffs)
                 if (Array.TrueForAll(members, sel._buffs.Contains)) sel._buffGroupReps.Add(rep);
-        foreach (var id in cfg.Get("track.imagineOptOut", Array.Empty<int>()) ?? Array.Empty<int>()) sel._imagineOptOut.Add(id);
-        sel.SkillMode  = (TrackMode)cfg.Get("mode.skills",  0);
-        sel.DebuffMode = (TrackMode)cfg.Get("mode.debuffs", 0);
-        sel.BuffMode   = (TrackMode)cfg.Get("mode.buffs",   0);
+        foreach (var id in cfg.Get(prefix + "track.imagineOptOut", Array.Empty<int>()) ?? Array.Empty<int>()) sel._imagineOptOut.Add(id);
+        var ik = cfg.Get(prefix + "items.keys", Array.Empty<long>()) ?? Array.Empty<long>();
+        var iv = cfg.Get(prefix + "items.vals", Array.Empty<int>()) ?? Array.Empty<int>();
+        for (int i = 0; i < ik.Length && i < iv.Length; i++)
+        {
+            var c = ItemCfg.Unpack(iv[i]);
+            if (!c.IsDefault) sel._items[ik[i]] = c;
+        }
+        sel.SkillMode  = (TrackMode)cfg.Get(prefix + "mode.skills",  0);
+        sel.DebuffMode = (TrackMode)cfg.Get(prefix + "mode.debuffs", 0);
+        sel.BuffMode   = (TrackMode)cfg.Get(prefix + "mode.buffs",   0);
         return sel;
     }
 
-    /// <summary>Persists all three sets to <paramref name="cfg"/> and calls <see cref="IConfigSection.Save"/>.</summary>
+    /// <summary>Persists every set (and the modes — pre-2.5.0 layout) and calls <see cref="IConfigSection.Save"/>.
+    /// 2.5.0 never writes the unprefixed keys (downgrade safety); this overload stays for the tests.</summary>
     public void Save(IConfigSection cfg)
     {
-        cfg.Set("track.skills",        _skills.ToArray());
-        cfg.Set("track.debuffs",       _debuffs.ToArray());
-        cfg.Set("track.buffs",         _buffs.ToArray());
-        cfg.Set("track.buffGroups",    _buffGroupReps.ToArray());
-        cfg.Set("track.imagineOptOut", _imagineOptOut.ToArray());
+        Write(cfg, "");
         cfg.Set("mode.skills",  (int)SkillMode);
         cfg.Set("mode.debuffs", (int)DebuffMode);
         cfg.Set("mode.buffs",   (int)BuffMode);
         cfg.Save();
+    }
+
+    /// <summary>Writes the sets + item settings under <paramref name="prefix"/> (in memory; the caller saves).</summary>
+    public void Write(IConfigSection cfg, string prefix)
+    {
+        cfg.Set(prefix + "track.skills",        _skills.ToArray());
+        cfg.Set(prefix + "track.debuffs",       _debuffs.ToArray());
+        cfg.Set(prefix + "track.buffs",         _buffs.ToArray());
+        cfg.Set(prefix + "track.buffGroups",    _buffGroupReps.ToArray());
+        cfg.Set(prefix + "track.imagineOptOut", _imagineOptOut.ToArray());
+        var keys = new long[_items.Count];
+        var vals = new int[_items.Count];
+        int i = 0;
+        foreach (var kv in _items) { keys[i] = kv.Key; vals[i] = kv.Value.Pack(); i++; }
+        cfg.Set(prefix + "items.keys", keys);
+        cfg.Set(prefix + "items.vals", vals);
+    }
+
+    /// <summary>A deep copy (profile "New → Copy of …").</summary>
+    public CooldownBarSelection Clone()
+    {
+        var c = new CooldownBarSelection
+        {
+            SkillMode = SkillMode, DebuffMode = DebuffMode, BuffMode = BuffMode,
+        };
+        c._skills.UnionWith(_skills); c._debuffs.UnionWith(_debuffs); c._buffs.UnionWith(_buffs);
+        c._imagineOptOut.UnionWith(_imagineOptOut); c._buffGroupReps.UnionWith(_buffGroupReps);
+        foreach (var kv in _items) c._items[kv.Key] = kv.Value;
+        return c;
+    }
+
+    /// <summary>Drops stored settings of ids that are no longer picked (an id can leave the sets by a conversion).</summary>
+    public int PruneItems()
+    {
+        List<long>? drop = null;
+        foreach (var k in _items.Keys)
+        {
+            int id = ShowRules.IdOf(k);
+            bool picked = ShowRules.KindOf(k) switch
+            {
+                TileKind.Cooldown => _skills.Contains(id),
+                TileKind.Debuff   => _debuffs.Contains(id),
+                _                 => _buffs.Contains(id) || _buffGroupReps.Contains(id),
+            };
+            if (!picked) (drop ??= new List<long>()).Add(k);
+        }
+        if (drop != null) foreach (var k in drop) _items.Remove(k);
+        return drop?.Count ?? 0;
     }
 }

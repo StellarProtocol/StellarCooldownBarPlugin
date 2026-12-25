@@ -41,8 +41,8 @@ public sealed partial class Plugin
     // Whole-px tile geometry at one size. W = 2·Pad + InnerW (the footer cell pins the card width).
     private sealed class TileGeom
     {
-        public readonly float Pad, InnerW, W, Icon, BarH, FooterH, ColGap, ChipH, Radius;
-        public readonly int IconPx, IconRadius, SecsFont, AbbrevFont;
+        public readonly float Pad, InnerW, W, Icon, BarH, FooterH, ColGap, ChipH, Radius, NameGap, NameH;
+        public readonly int IconPx, IconRadius, SecsFont, AbbrevFont, NameFont;
         public readonly bool Shadow;
         public readonly TileFooterFit Chip;   // the seconds + chip arm (TileFooterFit.cs)
 
@@ -54,6 +54,7 @@ public sealed partial class Plugin
             BarH = MathF.Max(2f, Px(4f * s)); FooterH = Px(16f * s); ColGap = MathF.Max(1f, Px(2f * s));
             ChipH = Px(14f * s); Radius = Px(6f * s);
             SecsFont = (int)Px(12f * s); AbbrevFont = (int)Px(14f * s);
+            NameGap = MathF.Max(1f, Px(2f * s)); NameH = Px(13f * s); NameFont = (int)Px(10f * s);
             Chip = new TileFooterFit(s, InnerW, ChipH);
         }
 
@@ -63,9 +64,34 @@ public sealed partial class Plugin
     // The bar's tile (100 %, shadowed seconds). Its outer size is TileW × TileH (Plugin.Seen.cs).
     private static readonly TileGeom BarGeom = new(1f, shadow: true);
 
-    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade` (Placed edit-mode samples): an alpha
+    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade` (Floating edit-mode samples): an alpha
     // multiplier on every fill / ring / text colour; null = solid (the bar: one null check per colour poll).
-    private HudElement BuildTile(Func<int> slot, TileGeom g, Func<float>? fade = null) => new BubbleElement(new SelectableElement(
+    // `showName` ("Show names on tiles", owner 2026-12-25): a one-line caption UNDER the card — the resolved name, centred,
+    // the card's width, cut with "…", NameH tall at every size. Its slot exists only while the switch is on (a setting
+    // change, never per frame), so the tile height is fixed either way and nothing jumps between frames.
+    private HudElement BuildTile(Func<int> slot, TileGeom g, Func<float>? fade, Func<bool> showName) => new ColumnElement(new HudElement[]
+    {
+        BuildTileCard(slot, g, fade),
+        new ConditionalElement(P(showName), TileCaption(slot, g, fade)),
+    }, Gap: g.NameGap);
+
+    // White bold TMP (the sized path, exact "…" cut) over a dark copy 1 px down-right = the readable edge at any size (the
+    // Shadow text path is the legacy one and ignores FontSize; the bar's outlined label never ellipsizes). Both texts are
+    // the same width, so they cut at the same character.
+    private static readonly ColorRgba CaptionShade = new(0f, 0f, 0f, 0.85f);
+
+    private HudElement TileCaption(Func<int> slot, TileGeom g, Func<float>? fade)
+    {
+        HudElement Text(Func<ColorRgba?> color) => new TextElement(P(() => TileCaptionText(slot())), color, Width: g.W,
+            Align: TextAlign.Center, NoWrap: true, FontSize: g.NameFont) { Bold = true, Ellipsize = true, Height = g.NameH };
+        return new LayerStackElement(Text(P<ColorRgba?>(() => Faded(CaptionShade, fade))),
+            new StackLayer(Text(P<ColorRgba?>(() => Faded(White, fade))))
+            {
+                Rect = new LayerRect { Left = -1f, Right = 1f, Top = -1f, Bottom = 1f },
+            });
+    }
+
+    private HudElement BuildTileCard(Func<int> slot, TileGeom g, Func<float>? fade) => new BubbleElement(new SelectableElement(
         new ColumnElement(new HudElement[]
         {
             TileIconArea(slot, g, fade),

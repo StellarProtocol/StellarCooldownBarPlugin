@@ -109,14 +109,14 @@ public sealed partial class Plugin
         if (t.Kind == TileKind.Cooldown)
         {
             var info = _services.GameData.Combat.GetSkill(t.Id);
-            _tipName = StripTags(info?.Name);
-            _tipDesc = StripTags(info?.Description);
+            _tipName = StripTags(EffectText.ResolveSkillLabel(t.Id, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveSkillDesc(t.Id, info?.Description));
         }
         else
         {
             var info = _services.GameData.Combat.GetBuff(t.Id);
-            _tipName = StripTags(TranslatedBuffText.ResolveLabel(t.Id, info?.Name));
-            _tipDesc = StripTags(TranslatedBuffText.ResolveDesc(t.Id, info?.Description));
+            _tipName = StripTags(EffectText.ResolveLabel(t.Id, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveDesc(t.Id, info?.Description));
         }
         _tipTex      = TileIcon(idx);
         _tipUv       = _uv[idx];
@@ -131,9 +131,10 @@ public sealed partial class Plugin
         {
             int fi = _stOffset + idx;
             if (fi >= _stFiltCount) return;
-            var info = _services.GameData.Combat.GetSkill(_stFiltIds[fi]);
-            _tipName = StripTags(info?.Name);
-            _tipDesc = StripTags(info?.Description);
+            int sid = _stFiltIds[fi];
+            var info = _services.GameData.Combat.GetSkill(sid);
+            _tipName = StripTags(EffectText.ResolveSkillLabel(sid, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveSkillDesc(sid, info?.Description));
             _tipTex  = StIcon(idx);
             _tipUv   = _stUv[idx];
         }
@@ -143,8 +144,8 @@ public sealed partial class Plugin
             if (fi >= _dtFiltCount) return;
             int bid = _dtFiltIds[fi];
             var info = _services.GameData.Combat.GetBuff(bid);
-            _tipName = StripTags(TranslatedBuffText.ResolveLabel(bid, info?.Name));
-            _tipDesc = StripTags(TranslatedBuffText.ResolveDesc(bid, info?.Description));
+            _tipName = StripTags(EffectText.ResolveLabel(bid, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveDesc(bid, info?.Description));
             _tipTex  = DtIcon(idx);
             _tipUv   = _dtUv[idx];
         }
@@ -154,8 +155,8 @@ public sealed partial class Plugin
             if (fi >= _btFiltCount) return;
             int bid = _btFiltIds[fi];
             var info = _services.GameData.Combat.GetBuff(bid);
-            _tipName = StripTags(TranslatedBuffText.ResolveLabel(bid, info?.Name));
-            _tipDesc = StripTags(TranslatedBuffText.ResolveDesc(bid, info?.Description));
+            _tipName = StripTags(EffectText.ResolveLabel(bid, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveDesc(bid, info?.Description));
             _tipTex  = BtIcon(idx);
             _tipUv   = _btUv[idx];
         }
