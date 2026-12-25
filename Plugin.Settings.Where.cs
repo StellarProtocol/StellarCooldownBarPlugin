@@ -7,7 +7,8 @@ namespace Stellar.CooldownBar;
 /// <summary>
 /// The where-chip and the gear of an Always-show row (approved 2026-12-25). Only picked rows carry a chip:
 ///   "Bar" (neutral) · "Floating" / "Floating 150%" / "Floating · Bar row" (accent tint) · "Never" (red tint) ·
-///   "Bar · limit" (amber: set to Floating but over the 30-window cap, so it shows on the Bar).
+///   "Bar · limit" (amber: set to Floating but over the 50-window cap, so it shows on the Bar — only a config already
+///   past the cap; a new 51st is refused in the Item window).
 /// Clicking the chip or the gear opens the Item window (Plugin.Item*.cs). Both are nested Bare selectables (the icon
 /// pattern), so their click doesn't toggle the row. The gear is a pre-drawn white PNG (the game font lacks "⚙"), tinted.
 /// The chip's state is cached per slot with the picked state (Plugin.Settings.Rows.cs SlotTicked), so its Funcs are O(1).

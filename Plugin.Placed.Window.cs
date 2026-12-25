@@ -68,7 +68,13 @@ public sealed partial class Plugin
         float h = ChromePad * 2f + PlacedTagH + PlacedTagGap + tileH;             // 113 at 100 %
         int perCol = Math.Clamp((int)((ch - 80f) / (h + 4f)), 1, 6);
         int col = slot / perCol, row = slot % perCol;
-        return new WindowRect(cw / 2f + 140f + col * (w + 4f), ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, 0f);
+        // 50 slots (since 2026-12-25; 30 before) can run past the right edge (9 columns at 100 %): the columns that don't
+        // fit continue LEFTWARDS from the block's start, into the 280 px gap before the Bar-row block. Columns that fit
+        // keep the exact old spot, so LegacyGridPct's "still on the default spot?" check is unchanged for them.
+        float x0 = cw / 2f + 140f;
+        int fitCols = Math.Max(1, (int)((cw - 8f - x0 + 4f) / (w + 4f)));
+        float x = col < fitCols ? x0 + col * (w + 4f) : MathF.Max(8f, x0 - (col - fitCols + 1) * (w + 4f));
+        return new WindowRect(x, ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, 0f);
     }
 
     // ── keeping unmoved tiles on the grid when the grid size changes ──────────────────────────────────────────────

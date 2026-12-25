@@ -78,7 +78,7 @@ internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Siz
 /// </summary>
 internal static class ShowRules
 {
-    public const int MaxFloating = 30;
+    public const int MaxFloating = 50;   // 30 until 2026-12-25 (owner: raise to 50)
 
     /// <summary>Does a Floating Tile show its name caption? Its own On / Off wins; Default follows the DISPLAY switch
     /// <paramref name="globalOn"/> (which alone decides for the Bar's tiles).</summary>
@@ -129,4 +129,13 @@ internal static class ShowRules
         foreach (var k in wanted) if (!taken.Contains(k) && !over.Contains(k)) over.Add(k);
         return placed;
     }
+
+    /// <summary>
+    /// Is Floating full for this item (true = the user may NOT choose Floating)? True when <see cref="MaxFloating"/> windows
+    /// already exist and this item has none of them (owner 2026-12-25: warn + refuse the 51st instead of a silent
+    /// "Bar · limit" fallback). An item that already has a window can always keep / re-pick Floating. Configs that
+    /// already exceed the cap (migrated or hand-edited) keep their over-cap items on the Bar
+    /// ("Bar · limit") — this only gates NEW choices.
+    /// </summary>
+    public static bool FloatingFull(int placedCount, bool itemPlaced) => !itemPlaced && placedCount >= MaxFloating;
 }

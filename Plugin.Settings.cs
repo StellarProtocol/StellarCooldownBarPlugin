@@ -114,7 +114,9 @@ public sealed partial class Plugin
             ? _barPickedFmt.Get(_loc.T("cd.st.picked"), _barPicked)
             : _barPicked == 0 ? _loc.T(AutoKeys[mask])
             : _barAutoFmt.Get(_loc.T("cd.st.autoPicked"), _loc.T(AutoKeys[mask]), _barPickedFmt.Get("{0}", _barPicked));
-        var line = _statusFmt.Get(_loc.T("cd.st.line"), bar, _floatCountFmt.Get("{0}", _placedCount));
+        // At the cap the count reads "50 / 50" (a number pair, not localized), so the user sees why Floating is refused.
+        var line = _statusFmt.Get(_loc.T("cd.st.line"), bar,
+            _floatCountFmt.Get(_placedCount >= MaxPlaced ? "{0} / {1}" : "{0}", _placedCount, MaxPlaced));
         return _statusProfFmt.Get(_loc.T("cd.st.profile"), ProfileDisplayName(_profId), line);
     }
 

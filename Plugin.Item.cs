@@ -71,9 +71,18 @@ public sealed partial class Plugin
     private bool ItemIs(ShowOn on) => ItemPicked && ItemNow.ShowOn == on;
     private bool ItemFloating => ItemIs(ShowOn.Floating);
 
+    // Floating is full for this row: MaxPlaced windows exist and none is this row's (ShowRules.FloatingFull) → the Floating
+    // pill is recessed and the SHOW ON warning shows. Two reads per poll (a count + one hash lookup).
+    private bool ItemFloatingFull => ShowRules.FloatingFull(_placedCount, _placedKeys.Contains(PKey(_itemKind, _itemId)));
+
+    private readonly FmtCache _itemFullFmt = new();
+    private string ItemFullText() => ItemFloatingFull ? _itemFullFmt.Get(_loc.T("cd.item.floatFull"), MaxPlaced) : string.Empty;
+
     // ── actions ───────────────────────────────────────────────────────────────────────────────────────────────────
     private void SetItemShowOn(ShowOn on)
     {
+        // The 51st Floating item is refused, never created as a "Bar · limit" fallback (the pill is recessed anyway).
+        if (on == ShowOn.Floating && ItemFloatingFull) return;
         if (!ItemPicked) SetRowPicked(_itemKind, _itemMembers, true);   // Plugin.Settings.Rows.cs
         ApplyItemCfg(ItemNow with { ShowOn = on });
     }

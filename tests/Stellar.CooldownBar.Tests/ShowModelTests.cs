@@ -4,7 +4,7 @@ using Xunit;
 namespace Stellar.CooldownBar.Tests;
 
 // The 2.5.0 visibility model (approved 2026-12-25): Bar / Floating / Never per picked item, Show all + Show hidden per type
-// for the automatic part, and the 30-window Floating cap that falls back to the Bar.
+// for the automatic part, and the 50-window Floating cap (over it: Bar for existing configs, refused for new choices).
 public class ShowModelTests
 {
     // ── not picked: only the automatic part ─────────────────────────────────────────────────────────────────────
@@ -43,16 +43,28 @@ public class ShowModelTests
 
     // ── Floating cap ─────────────────────────────────────────────────────────────────────────────────────────────
     [Fact]
-    public void Floating_cap_places_30_and_sends_the_rest_to_the_bar()
+    public void Floating_cap_places_50_and_sends_the_rest_to_the_bar()
     {
+        Assert.Equal(50, ShowRules.MaxFloating);
         var wanted = new List<long>();
-        for (int i = 1; i <= 33; i++) wanted.Add(ShowRules.Key(TileKind.Buff, i));
+        for (int i = 1; i <= 53; i++) wanted.Add(ShowRules.Key(TileKind.Buff, i));
         var placed = ShowRules.PlaceFloating(wanted, new List<long>(), ShowRules.MaxFloating, out var over);
-        Assert.Equal(30, placed.Count);
-        Assert.Equal(new[] { wanted[30], wanted[31], wanted[32] }, over);
-        // Each over-cap item then shows on the Bar.
+        Assert.Equal(50, placed.Count);
+        Assert.Equal(new[] { wanted[50], wanted[51], wanted[52] }, over);
+        // Each over-cap item (an existing config past the cap) then shows on the Bar.
         Assert.Equal(Where.Bar, ShowRules.Decide(true, ShowOn.Floating, floatingPlaced: false, false, false, false));
     }
+
+    // The 51st item can't be made Floating: the Item window refuses (and warns) instead of a silent Bar fallback.
+    [Theory]
+    [InlineData(0,  false, false)]
+    [InlineData(49, false, false)]   // the 50th still fits
+    [InlineData(50, false, true)]    // the 51st is refused
+    [InlineData(50, true,  false)]   // one of the 50 keeps (or re-picks) Floating
+    [InlineData(53, false, true)]    // a config already past the cap
+    [InlineData(53, true,  false)]
+    public void Floating_full_gates_only_items_without_a_window(int placedCount, bool itemPlaced, bool full)
+        => Assert.Equal(full, ShowRules.FloatingFull(placedCount, itemPlaced));
 
     [Fact]
     public void Floating_placement_is_stable_already_placed_rows_keep_their_window()

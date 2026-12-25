@@ -74,7 +74,10 @@ public sealed partial class Plugin
         // First placement: a column LEFT of the screen centre (Tiles start right of it), slot by slot downwards.
         int perCol = Math.Clamp((int)((ch - 80f) / (h + 4f)), 1, 12);
         int col = p.Slot / perCol, row = p.Slot % perCol;
-        var rect = new WindowRect(cw / 2f - 140f - w - col * (w + 4f), ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, h);
+        // With 50 slots the columns can run off the LEFT edge: clamp to an 8 px inset (later columns then overlap the
+        // left-most one — the user places them in the layout editor; only first placement uses this).
+        float x = MathF.Max(8f, cw / 2f - 140f - w - col * (w + 4f));
+        var rect = new WindowRect(x, ch / 2f - perCol * (h + 4f) / 2f + row * (h + 4f), w, h);
         string name = p.Name.Length > 0 ? p.Name : _loc.T("cd.window.title");
         var win = _services.Windows.Register(new WindowRegistration(
             new WindowSpec(
