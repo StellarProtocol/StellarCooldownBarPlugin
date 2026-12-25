@@ -94,6 +94,7 @@ public sealed partial class Plugin
         _settingsCentre?.Stop();
         CloseHelp();
         CloseItemWindow();   // Plugin.Item.cs
+        CancelProfileEdit(); // Plugin.Settings.Profile.cs — an unsaved New / Rename is dropped
     }
 
     // OnUpdate: the help popover re-anchor and the centring bursts. Each is a single compare when idle.

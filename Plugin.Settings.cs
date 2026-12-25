@@ -8,7 +8,8 @@ namespace Stellar.CooldownBar;
 /// <summary>
 /// Settings window, house style (approved 2026-12-25, <c>_scratch\prototypes\cooldownbar-showall-floating-APPROVED.md</c>).
 /// A fixed-size 420 px GlassMenu window, opened by F8 / the bar's gear / the launcher tile, top to bottom:
-///   ToolHeader: [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Bar: all buffs + 4 picked · Floating: 2"]
+///   ToolHeader: [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Profile: Default · Bar: all buffs + 4 picked · Floating: 2"]
+///   PROFILE (per character): picker + New / Rename / Delete (Plugin.Settings.Profile.cs)
 ///   SHOW AUTOMATICALLY (on the Bar): Show all skill cooldowns / buffs / debuffs, each with an indented Show hidden items
 ///   DISPLAY: Bar background · Hide when empty · Floating default size
 ///   ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
@@ -21,13 +22,13 @@ namespace Stellar.CooldownBar;
 public sealed partial class Plugin
 {
     // Window: 420 wide, FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the empty note,
-    // feedback — can grow or shrink it (house rule 14). Height = title bar 32 + body padding 2×12 + header ≈42 + SHOW
+    // feedback — can grow or shrink it (house rule 14). Height = title bar 32 + body padding 2×12 + header ≈42 + PROFILE ≈68 (padding 16 + caption 18 + one 28 px row + gap) + SHOW
     // AUTOMATICALLY ≈238 (padding 16 + caption ≈18 + 6 rows of 28 + 6 gaps of 6) + DISPLAY ≈136 (padding 16 + caption + 3
     // rows of 28 + 3 gaps) + ALWAYS SHOW without its list ≈104 (padding 16 + caption 18 + kind chips 24 + search 28 + 3
-    // gaps) + 3 gaps of 10 = 606 + the list. 800 → the list gets ≈194 (7 rows). The list viewport is FLEXIBLE
+    // gaps) + 4 gaps of 10 = 684 + the list. 878 → the list gets ≈194 (7 rows); "New" adds the 34 px "Start from" row, which the list gives up. The list viewport is FLEXIBLE
     // (ConditionalElement Fill): it takes the column's spare height (TargetLens Select-window recipe).
     private const float SettingsWindowW = 420f;
-    private const float SettingsWindowH = 800f;
+    private const float SettingsWindowH = 878f;
     private const float SettingsGap     = 10f;   // between header / panels (the prototype's 10)
     private const float PanelGap        = 6f;    // inside a panel
     // Body 396 (420 − 2×12) − panel padding 2×10 = 376 inside a panel.
@@ -61,23 +62,25 @@ public sealed partial class Plugin
             BuildSettingsRoot(),
             OnClose: CloseSettings));
 
-    private HudElement BuildSettingsRoot() => new ColumnElement(new HudElement[]
+    // The whole content sits in the modal confirm host (profile Delete): its scrim covers the window body.
+    private HudElement BuildSettingsRoot() => new ConfirmHostElement(new ColumnElement(new HudElement[]
     {
         ToolHeader("hourglass-24.png", () => _loc.T("cd.settings.title"), SettingsStatus),
+        BuildProfileSection(),   // Plugin.Settings.Profile.cs
         BuildAutoSection(),      // Plugin.Settings.Auto.cs
         BuildDisplaySection(),
         BuildShowSection(),      // Plugin.Settings.Show.cs
-    }, Gap: SettingsGap);
+    }, Gap: SettingsGap), _confirm);
 
     // Opening / closing / the per-tick UI work: Plugin.Settings.Open.cs.
 
     // ── header status ─────────────────────────────────────────────────────────────────────────────────────────────
-    // "Bar: all buffs + 4 picked · Floating: 2": the types with Show all on (one phrase per combination, so each locale
+    // "Profile: Raid · Bar: all buffs + 4 picked · Floating: 2": the types with Show all on (one phrase per combination, so each locale
     // words it naturally), the picked rows that show on the Bar (incl. Floating ones over the cap), and the Floating
     // windows. Counts are grouped rows (Plugin.Settings.Rows.cs EnsureTickCounts) — "…" until the tables are loaded.
     // Every part is a cached format compared by reference: nothing is composed per refresh.
     private readonly FmtCache _barPickedFmt = new();
-    private readonly StrFmtCache _barAutoFmt = new(), _statusFmt = new();
+    private readonly StrFmtCache _barAutoFmt = new(), _statusFmt = new(), _statusProfFmt = new();
     private readonly FmtCache _floatCountFmt = new();
 
     private string SettingsStatus()
@@ -88,7 +91,8 @@ public sealed partial class Plugin
             ? _barPickedFmt.Get(_loc.T("cd.st.picked"), _barPicked)
             : _barPicked == 0 ? _loc.T(AutoKeys[mask])
             : _barAutoFmt.Get(_loc.T("cd.st.autoPicked"), _loc.T(AutoKeys[mask]), _barPickedFmt.Get("{0}", _barPicked));
-        return _statusFmt.Get(_loc.T("cd.st.line"), bar, _floatCountFmt.Get("{0}", _placedCount));
+        var line = _statusFmt.Get(_loc.T("cd.st.line"), bar, _floatCountFmt.Get("{0}", _placedCount));
+        return _statusProfFmt.Get(_loc.T("cd.st.profile"), ProfileDisplayName(_profId), line);
     }
 
     // Show-all phrase per type mask (1 = skills, 2 = debuffs, 4 = buffs).
