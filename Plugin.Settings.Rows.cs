@@ -213,14 +213,16 @@ public sealed partial class Plugin
     {
         int i = _dtOffset + idx;
         if (i >= _dtFiltCount) { _dtUv[idx] = default; return null; }
-        return _services.GameAssets.LoadBuffIcon(_dtFiltIds[i], out _dtUv[idx]);
+        return _services.GameAssets.LoadBuffIcon(_dtFiltIds[i], out _dtUv[idx])
+            ?? EffectPlaceholder(_dtFiltIds[i], true, SelIconSize, false, ref _dtUv[idx]);   // Plugin.EffectPlaceholder.cs
     }
 
     private object? BtIcon(int idx)
     {
         int i = _btOffset + idx;
         if (i >= _btFiltCount) { _btUv[idx] = default; return null; }
-        return _services.GameAssets.LoadBuffIcon(_btFiltIds[i], out _btUv[idx]);
+        return _services.GameAssets.LoadBuffIcon(_btFiltIds[i], out _btUv[idx])
+            ?? EffectPlaceholder(_btFiltIds[i], false, SelIconSize, false, ref _btUv[idx]);
     }
     private UvRect  SlotUv(int slot)   => _activeTab == 0 ? _stUv[slot] : _activeTab == 1 ? _dtUv[slot] : _btUv[slot];
 

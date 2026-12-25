@@ -110,7 +110,7 @@ public sealed partial class Plugin
         var ga = _services.GameAssets;
         return _itemKind == TileKind.Cooldown
             ? ga.LoadImagineIcon(_itemId, out _itemUv) ?? ga.LoadSkillIcon(_itemId, out _itemUv)
-            : ga.LoadBuffIcon(_itemId, out _itemUv);
+            : ga.LoadBuffIcon(_itemId, out _itemUv) ?? EffectPlaceholder(_itemId, _itemKind == TileKind.Debuff, 36f, false, ref _itemUv);
     }
 
     // "Buff · id 2110 · group of 3" — recomposed only when the row, the language or the template changes.

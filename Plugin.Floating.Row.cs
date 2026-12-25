@@ -148,7 +148,7 @@ public sealed partial class Plugin
         {
             new SpacerElement(g.Pad, g.BarH),
             new LayerStackElement(
-                new GameTextureElement(P(() => TileIcon(slot())), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true },
+                new GameTextureElement(P(() => RowIcon(slot(), g.Icon)), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true },
                 new StackLayer(new BubbleElement(new SpacerElement())
                 {
                     FillColor = Clear, CornerRadius = g.IconRadius, PaddingX = 0f, PaddingY = 0f,
