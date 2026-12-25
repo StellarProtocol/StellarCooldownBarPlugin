@@ -19,9 +19,20 @@ namespace Stellar.CooldownBar;
 /// </summary>
 public sealed partial class Plugin
 {
-    private const float ProfPillLabelW = 48f;    // "Rename" bold 13 ≈ 52 → "…" only in long locales
-    private const float ProfSaveLabelW = 60f;
-    private const float ProfFieldW     = PanelInnerW - 2f * (ProfSaveLabelW + 2f * PillPadX) - 2f * 6f;
+    // Pill label boxes = the longest translation of each label (bold 13, measured offline with the OS fonts — Segoe UI /
+    // Yu Gothic UI / Malgun Gothic / Leelawadee UI — × 1.06 for the game's slightly wider menu font, + a few px spare).
+    // One shared 48 px box cut en "Rename" to "Rena…" (in-game 2026-12-25).
+    //   New    : fil "Bago" 31                → 38      Rename: id "Ganti nama" 70 (ko 57, th 54) → 78
+    //   Delete : fil "Burahin" 48             → 54      Save  : id "Simpan" 46                    → 52
+    //   Cancel : fil "Kanselahin" 66 (ja 51)  → 74
+    // The picker takes what is left: 376 − (38 + 78 + 54 + 3 × 24 pill padding) − 3 × 6 gaps = 116.
+    private const float ProfNewLabelW    = 38f;
+    private const float ProfRenameLabelW = 78f;
+    private const float ProfDeleteLabelW = 54f;
+    private const float ProfSaveLabelW   = 52f;
+    private const float ProfCancelLabelW = 74f;
+    // The name field = the row minus Save + Cancel and the two 6 px gaps (190).
+    private const float ProfFieldW = PanelInnerW - (ProfSaveLabelW + 2f * PillPadX) - (ProfCancelLabelW + 2f * PillPadX) - 2f * 6f;
     private const float StartCopyW     = 190f;
     private const float StartFreshW    = 90f;
 
@@ -45,9 +56,9 @@ public sealed partial class Plugin
             Selected = () => IndexOfProfile(_profId),
             OnPick = i => { if (i >= 0 && i < _store.Count) SwitchProfile(_store.Ids[i], remember: true); },
         }, Weight: 1f),
-        NeutralButton(() => _loc.T("cd.prof.new"), BeginNewProfile, ProfPillLabelW),
-        NeutralButton(() => _loc.T("cd.prof.rename"), BeginRenameProfile, ProfPillLabelW),
-        PillButton(() => _loc.T("cd.prof.delete"), NeutralFill, NeutralText, AskDeleteProfile, ProfPillLabelW,
+        NeutralButton(() => _loc.T("cd.prof.new"), BeginNewProfile, ProfNewLabelW),
+        NeutralButton(() => _loc.T("cd.prof.rename"), BeginRenameProfile, ProfRenameLabelW),
+        PillButton(() => _loc.T("cd.prof.delete"), NeutralFill, NeutralText, AskDeleteProfile, ProfDeleteLabelW,
             () => _profId != ProfileStore.DefaultId));
 
     private HudElement ProfileEditRow() => SettingRow(
@@ -58,7 +69,7 @@ public sealed partial class Plugin
             Placeholder = () => _loc.T("cd.prof.namePh"),
         }, Weight: 1f),
         PrimaryButton(() => _loc.T("cd.prof.save"), SaveProfileEdit, ProfSaveLabelW, ProfileNameOk),
-        NeutralButton(() => _loc.T("cd.prof.cancel"), CancelProfileEdit, ProfSaveLabelW));
+        NeutralButton(() => _loc.T("cd.prof.cancel"), CancelProfileEdit, ProfCancelLabelW));
 
     private HudElement ProfileStartRow()
     {
