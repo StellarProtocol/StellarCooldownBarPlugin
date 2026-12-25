@@ -6,14 +6,13 @@ using Stellar.Abstractions.Services;
 namespace Stellar.CooldownBar;
 
 /// <summary>
-/// The WHAT TO SHOW panel (house style; TargetLens Select-window recipe):
-///   caption "WHAT TO SHOW" … muted "632 skills" / "48 / 312 debuffs" (filtered / total while searching)
-///   [Skills n] [Debuffs n] [Buffs n] — kind chips, on = bold in the bar's own kind colour on its 22 % wash
-///   [Only ticked] [All except ticked] … [?] — the ACTIVE kind's TrackMode
+/// The ALWAYS SHOW panel (approved 2026-12-25; TargetLens Select-window recipe):
+///   caption "ALWAYS SHOW" … muted "picked items · N" (picked rows of all three types)
+///   [Skills n] [Debuffs n] [Buffs n] — kind tabs, on = bold in the bar's own kind colour on its 22 % wash
 ///   [search …] [✕]
-///   ONE scroll-windowed list serving the active kind (Plugin.Settings.Rows.cs), or "No skills match “q”"
-///   footer "N ticked" … [Untick all] / the inline confirm (Plugin.Settings.Feedback.cs)
-/// Switching kind keeps each kind's own search, re-sorts (ticked to the top) and resets the scroll.
+///   ONE scroll-windowed list serving the active kind (Plugin.Settings.Rows.cs), or "No skills match “q”". The list
+///   ALWAYS includes hidden items (tagged "hidden"), whatever the Show hidden switches say.
+/// Switching kind keeps each kind's own search, re-sorts (picked to the top) and resets the scroll.
 /// </summary>
 public sealed partial class Plugin
 {
@@ -23,8 +22,6 @@ public sealed partial class Plugin
     private const float KindChipLabelW = 56f;
     private const float KindChipCountW = 30f;
     private const float KindChipW      = KindChipLabelW + 5f + KindChipCountW + 16f;   // 107
-    // Mode chips: both the same width = the longest label in any locale + padding; 2×168 + "?" 24 + 3 gaps of 4 = 372.
-    private const float ModeChipW      = 168f;
     private const float SearchW        = PanelInnerW - IconButtonSize - PanelGap;
     private static readonly float ListBaseH = ListHeight(6);   // 166 — flexible: takes the window's spare height
 
@@ -47,19 +44,9 @@ public sealed partial class Plugin
                 { Ellipsize = true },
         }, Gap: 0.01f);
 
-        return SectionPanel(() => _loc.T("cd.sec.show"), ShowHint, new HudElement[]
+        return SectionPanel(() => _loc.T("cd.sec.always"), ShowHint, new HudElement[]
         {
             new RowElement(new HudElement[] { KindChip(0), KindChip(1), KindChip(2) }, Gap: 4f),
-            // Placed mode forces Only ticked: the chips give way to a one-line note (same 24 px row).
-            new ConditionalElement(() => _placedMode, PlacedNoteRow(), new RowElement(new HudElement[]
-            {
-                ChoiceChip("cd.mode.only",   () => ActiveTabMode() == TrackMode.IncludeOnly,
-                    () => SetActiveTabMode(TrackMode.IncludeOnly), ModeChipW),
-                ChoiceChip("cd.mode.except", () => ActiveTabMode() == TrackMode.ExcludeBelow,
-                    () => SetActiveTabMode(TrackMode.ExcludeBelow), ModeChipW),
-                new SpacerElement(0f),   // flexible: the "?" lands on the panel's right edge
-                HelpDot("cd.filterMode", "cd.help.mode", "cd.sec.show"),
-            }, Gap: 4f)),
             new RowElement(new HudElement[]
             {
                 // One field for all kinds: Get returns the ACTIVE kind's filter, so a switch re-seeds it with that
@@ -73,7 +60,6 @@ public sealed partial class Plugin
                 ClearButton(() => SetSelFilter(string.Empty)),
             }, Gap: PanelGap),
             new ConditionalElement(SelectShowsEmpty, empty, list, Fill: true),
-            BuildSelectFooter(),   // Plugin.Settings.Feedback.cs
         });
     }
 
@@ -105,31 +91,10 @@ public sealed partial class Plugin
             ChipShell(Inner(false), TileColor, hover, Pick, KindChipW)), Width: KindChipW);
     }
 
-    private TrackMode ActiveTabMode() => _activeTab switch
-    {
-        0 => _selection.SkillMode,
-        1 => _selection.DebuffMode,
-        _ => _selection.BuffMode,
-    };
-
-    private void SetActiveTabMode(TrackMode m)
-    {
-        if (ActiveTabMode() == m) return;
-        switch (_activeTab)
-        {
-            case 0: _selection.SetSkillMode(m);  break;
-            case 1: _selection.SetDebuffMode(m); break;
-            default: _selection.SetBuffMode(m);  break;
-        }
-        _selection.Save(_cfg);
-        CancelUntickAll();   // the confirm's consequence line depends on the mode
-    }
-
     private void SwitchTab(int tab)
     {
         if (_activeTab == tab) return;
         _activeTab = tab;
-        CancelUntickAll();
         // Re-apply this kind's filter (keeps its search): re-sorts so ticked rows float to the top, resets the scroll.
         if (tab == 0) { EnsureSkillTabLoaded(); ApplySkillTabFilter(_stFilter); }
         else
@@ -182,19 +147,14 @@ public sealed partial class Plugin
     }
 
     // ── live text (each composed only when its inputs change) ─────────────────────────────────────────────────────
-    private readonly FmtCache _hintFmt = new();
     private readonly FmtCache[] _kindCountFmt = { new(), new(), new() };
 
-    // "632 skills" with no search, "48 / 312 debuffs" while searching.
+    // "picked items · 12" — every picked row of the three kinds ("…" until the tables are loaded).
+    private readonly FmtCache _pickedHintFmt = new();
     private string ShowHint()
     {
-        if (_placedMode) return PlacedHint();   // "N / 30 placed" (Plugin.Settings.Placed.cs)
-        int total = _activeTab == 0 ? _stCount : _activeTab == 1 ? _dtCount : _btCount;
-        bool searching = !string.IsNullOrWhiteSpace(SelFilter);
-        string key = _activeTab == 0 ? (searching ? "cd.count.skills"  : "cd.hint.skills")
-                   : _activeTab == 1 ? (searching ? "cd.count.debuffs" : "cd.hint.debuffs")
-                   :                   (searching ? "cd.count.buffs"   : "cd.hint.buffs");
-        return searching ? _hintFmt.Get(_loc.T(key), SelFiltCount, total) : _hintFmt.Get(_loc.T(key), total);
+        if (!TickCountsReady) return PendingText;
+        return _pickedHintFmt.Get(_loc.T("cd.sec.alwaysHint"), _stTicked + _dtTicked + _btTicked);
     }
 
     private string KindTickedText(int tab)

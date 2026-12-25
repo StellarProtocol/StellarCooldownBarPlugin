@@ -24,10 +24,12 @@ public sealed partial class Plugin
     private bool _normPersisted;       // config says a conversion has run on this install
     private long _eagerTablesAt;       // next eager-load attempt (Environment.TickCount64)
 
-    private void InitNormalize() => _normPersisted = _cfg.Get("track.normalized", 0) >= NormalizeVersion;
+    // 2.5.0: the marker lives in "prof.normalized" (seeded from the old "track.normalized" by the migration), so the old key
+    // is never written. The conversion runs on the ACTIVE profile, again after a profile switch (_normDone reset).
+    private void InitNormalize() => _normPersisted = _cfg.Get(CooldownBarProfile.NormalizedKey, 0) >= NormalizeVersion;
 
-    // Who needs the tables before Settings opens: the first conversion, and Placed mode (its set is built from the groups).
-    private bool NeedEagerTables => !_normPersisted || _placedMode;
+    // Who needs the tables before Settings opens: the first conversion, and Floating items (their set is built from the groups).
+    private bool NeedEagerTables => !_normPersisted || _anyFloatingPick;
 
     // OnUpdate: a couple of bool tests in the common case. Loaded → only the (rate-limited) conversion, until it ran;
     // not loaded → load only what someone needs now. The SKILL table loads every session: the bar's live cooldown →
@@ -85,15 +87,28 @@ public sealed partial class Plugin
                        || !buffs.SetEquals(_selection.BuffIds) || badReps > 0;
         if (changed)
         {
+            // Item settings follow the ids: a converted skill (392301 → 3923) keeps its Show on / size.
+            var moved = new List<(int Id, ItemCfg Cfg)>();
+            foreach (int id in _selection.SkillIds)
+                if (_selection.HasItem(TileKind.Cooldown, id))
+                {
+                    int m = SelectionNormalizer.MapSkill(id, _stListSet, _stAllSet);
+                    if (m != 0 && m != id) moved.Add((m, _selection.Item(TileKind.Cooldown, id)));
+                }
             _selection.ReplaceSkills(skills);
             _selection.ReplaceDebuffs(debuffs);
             _selection.ReplaceBuffs(buffs);
+            foreach (var (id, cfg) in moved) if (!_selection.HasItem(TileKind.Cooldown, id)) _selection.SetItem(TileKind.Cooldown, id, cfg);
         }
+        // A list row's members share ONE setting (the migration stored a tile size on the row's representative only, and a
+        // group completed above gained members without one): spread it, then forget settings of ids no longer picked.
+        int spread = SpreadGroupItems(TileKind.Debuff, _dtMembers, _dtCount) + SpreadGroupItems(TileKind.Buff, _btMembers, _btCount);
+        changed |= spread > 0 | _selection.PruneItems() > 0;
         if (changed || !_normPersisted)
         {
-            _cfg.Set("track.normalized", NormalizeVersion);
+            _cfg.Set(CooldownBarProfile.NormalizedKey, NormalizeVersion);
             _normPersisted = true;
-            _selection.Save(_cfg);   // one save (Save also persists the marker set above)
+            SaveProfile();   // one save (also persists the marker set above)
         }
         if (changed)
         {
@@ -103,6 +118,24 @@ public sealed partial class Plugin
             ApplyBuffTabFilter(_btFilter);
             OnTrackedChanged();   // Plugin.Placed.cs — the placed set follows
         }
-        _services.Log.Info($"[CooldownBar] saved tracked ids normalised: converted {converted}, dropped {dropped}, placeholder group reps dropped {badReps}");
+        _services.Log.Info($"[CooldownBar] saved tracked ids normalised: converted {converted}, dropped {dropped}, placeholder group reps dropped {badReps}, item settings spread {spread}");
+    }
+
+    // Every member of a group gets the settings of its first member that has any (the representative first). Returns how
+    // many members changed. Selection-change path (once per session / profile switch).
+    private int SpreadGroupItems(TileKind kind, int[][] members, int count)
+    {
+        int n = 0;
+        for (int g = 0; g < count; g++)
+        {
+            var ms = members[g];
+            if (ms.Length < 2) continue;
+            ItemCfg? cfg = null;
+            foreach (int m in ms) if (_selection.HasItem(kind, m)) { cfg = _selection.Item(kind, m); break; }
+            if (cfg is not { } c) continue;
+            foreach (int m in ms)
+                if (_selection.Item(kind, m) != c) { _selection.SetItem(kind, m, c); n++; }
+        }
+        return n;
     }
 }

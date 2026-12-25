@@ -43,8 +43,10 @@ public sealed partial class Plugin
     private int _arrivalSeq;
     private TileComparer? _tileComparer;
 
-    // A _tiles index a tile Func may read: a live tile of the current snapshot, or a placed effect's edit-mode sample.
-    private bool SlotValid(int idx) => (uint)idx < (uint)_tileCount || IsSampleSlot(idx);   // + Plugin.Placed.cs samples
+    // A _tiles index a tile Func may read: a live tile of the current snapshot (Bar tiles first, then Floating ones), or a
+    // Floating effect's edit-mode sample.
+    private int _liveCount;
+    private bool SlotValid(int idx) => (uint)idx < (uint)_liveCount || IsSampleSlot(idx);   // + Plugin.Placed.cs samples
 
     private int _tilesPerRow;     // tiles that fit in current width (capped at MaxTiles/MaxRows)
     private int _rowsVisible;     // rows that fit in current height (1 or MaxRows)
@@ -101,98 +103,108 @@ public sealed partial class Plugin
         foreach (var k in _staleKeys) _arrivalOrder.Remove(k);
     }
 
+    // Floating tiles of the current refresh, copied behind the Bar tiles once all three passes ran (no allocation).
+    private readonly TrackedTile[] _floatBuf = new TrackedTile[MaxTiles];
+
+    // 10 Hz (OnUpdate). Each live effect goes through ShowRules.Decide (ShowModel.cs, unit-tested): picked → its ShowOn
+    // (Floating only while it has a window, else the Bar); not picked → the Bar when its type's Show all is on and it is
+    // not hidden (or that type's Show hidden is on). Bar tiles land in _tiles[0, nb) (arrival-sorted), Floating ones in
+    // [nb, nb + nf) — each Floating window picks its index (AssignPlacedTiles). All lookups are O(1) set / dict reads.
     private void RebuildSnapshot()
     {
         BuffTrackPatch.RefreshActiveBuffs();
-        int n = 0;
+        int nb = 0, nf = 0;
         long now = Environment.TickCount64;   // the bar's one clock (TrackedTile.SampleTick, BuffTrackEntry.SnapTick)
         _cdGen++;                             // Plugin.Smooth.cs — stamps live cooldown state; the rest is pruned below
-
-        // Placed mode FORCES "Only ticked" and keeps only the PLACED effects (a ticked 31st is not drawn); each kind's
-        // own mode is untouched and applies again in Bar mode.
-        bool placed        = _placedMode;
-        bool skillExclude  = !placed && _selection.SkillMode  == TrackMode.ExcludeBelow;
-        bool debuffExclude = !placed && _selection.DebuffMode == TrackMode.ExcludeBelow;
-        bool buffExclude   = !placed && _selection.BuffMode   == TrackMode.ExcludeBelow;
+        var sel = _selection;
+        var showAll = _prof.ShowAll;
+        var showHidden = _prof.ShowHidden;
 
         foreach (var entry in SkillCDPatch.ActiveCDs.Values)
         {
-            if (n >= MaxTiles) break;
+            if (nb + nf >= MaxTiles) break;
             int baseId = ResolveNamedBaseSkill(entry.SkillId);
             if (baseId == 0) continue;
-            // Fold into the Skills list (before the exclude gate, so excluded skills stay toggleable) — only real SkillTable
-            // rows the list doesn't show yet (hidden skills that fired), never a fallback guess or a sub-id like 392301.
-            if (_stBaseLoaded && !_stListSet.Contains(baseId) && _stAllSet.Contains(baseId) && _seenSkillIds.Add(baseId))
-                _seenDirty = true;
-            bool inList = placed ? IsPlacedMember(TileKind.Cooldown, baseId) : _selection.IsCooldownTracked(baseId);
-            if (skillExclude ? inList : !inList) continue;
+            bool picked = sel.IsCooldownTracked(baseId);
+            var where = ShowRules.Decide(picked, picked ? sel.Item(TileKind.Cooldown, baseId).ShowOn : ShowOn.Bar,
+                IsPlacedMember(TileKind.Cooldown, baseId), showAll[0], showHidden[0], SkillHidden(baseId));
+            if (where == Where.None) continue;
             float rem = SkillCDPatch.GetRemainSec(entry);
             if (rem <= 0f) continue;
             SampleCooldown(entry, rem, now, out float disp, out float rate);   // Plugin.Smooth.cs / CdSmooth.cs — measured rate, no jitter tick-up, resync
             bool isImagine = entry.MaxCharges > 1;
-            _tiles[n++] = new TrackedTile(TileKind.Cooldown, baseId, isImagine, baseId,
-                disp, now, entry.TotalSec, rate, isImagine ? entry.PendingCharges : 0, false);
+            Put(where, new TrackedTile(TileKind.Cooldown, baseId, isImagine, baseId,
+                disp, now, entry.TotalSec, rate, isImagine ? entry.PendingCharges : 0, false), ref nb, ref nf);
         }
         PruneCdSmooth();
 
         foreach (var entry in BuffTrackPatch.ActiveBuffs.Values)
         {
-            if (n >= MaxTiles) break;
+            if (nb + nf >= MaxTiles) break;
             if (entry.BuffType != 0) continue;                               // only debuffs
-            if (!_showHidden && entry.Hidden) continue;  // off-mode skips internal/hidden buffs (empty game Name OR empty Icon) — matches the settings list gate
             if (entry.Duration > 0 && entry.RemainSec < 0.05f) continue;
 
             var cls = ClassifyDebuff(entry);
-            if (cls.IsImagine && !debuffExclude && _selection.ShouldAutoTrackImagine(entry.BuffBaseId))
+            if (cls.IsImagine && sel.ShouldAutoTrackImagine(entry.BuffBaseId))
             {
-                _selection.AutoTrackImagine(entry.BuffBaseId);
+                sel.AutoTrackImagine(entry.BuffBaseId);   // picked as ShowOn = Bar (the default item settings)
                 _selVersion++;   // the picker's ticked counts / row ticks recompute (Plugin.Settings.Rows.cs)
-                OnTrackedChanged();   // Plugin.Placed.cs — a newly ticked lockout gets its placed tile
+                OnTrackedChanged();   // Plugin.Placed.cs — Bar presence / Floating set follow
             }
-            bool dbInList = placed ? IsPlacedMember(TileKind.Debuff, entry.BuffBaseId) : _selection.IsDebuffTracked(entry.BuffBaseId);
-            if (debuffExclude ? dbInList : !dbInList) continue;
+            bool picked = sel.IsDebuffTracked(entry.BuffBaseId);
+            var where = ShowRules.Decide(picked, picked ? sel.Item(TileKind.Debuff, entry.BuffBaseId).ShowOn : ShowOn.Bar,
+                IsPlacedMember(TileKind.Debuff, entry.BuffBaseId), showAll[1], showHidden[1], entry.Hidden);
+            if (where == Where.None) continue;
 
             // Icon skill = the resolved Battle-Imagine CARD for a lockout (e.g. Mechanical Failure -> 3971), else the
             // live source skill. Passing entry.SkillId for a lockout drew the generic debuff icon (2.2.3 bug).
             // Sample = the entry's own server-clock snap (SnapRemain at SnapTick), drained at exactly 1.0 — the same
             // extrapolation BuffTrackEntry.RemainSec does, now evaluated per frame by the Funcs.
-            _tiles[n++] = new TrackedTile(TileKind.Debuff, entry.BuffBaseId, cls.IsImagine,
+            Put(where, new TrackedTile(TileKind.Debuff, entry.BuffBaseId, cls.IsImagine,
                 DebuffAttribution.TileIconSkill(cls, entry.SkillId),
-                BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false);
+                BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false), ref nb, ref nf);
         }
 
         foreach (var entry in BuffTrackPatch.ActiveBuffs.Values)
         {
-            if (n >= MaxTiles) break;
+            if (nb + nf >= MaxTiles) break;
             if (entry.BuffType == 0) continue;                               // only buffs (not debuffs)
-            if (!_showHidden && entry.Hidden) continue;  // off-mode skips internal/hidden buffs (empty game Name OR empty Icon) — matches the settings list gate
             if (entry.Duration > 0 && entry.RemainSec < 0.05f) continue;
-            bool bfInList = placed ? IsPlacedMember(TileKind.Buff, entry.BuffBaseId)
-                : _selection.IsBuffTracked(entry.BuffBaseId) || _selection.IsBuffGroupTracked(entry.GroupName, _rawBuffNameFn);
-            if (buffExclude ? bfInList : !bfInList) continue;
+            int id = entry.BuffBaseId;
+            bool picked = sel.IsBuffTracked(id) || sel.IsBuffGroupTracked(entry.GroupName, _rawBuffNameFn);
+            var where = ShowRules.Decide(picked, picked ? sel.BuffItem(id, entry.GroupName, _rawBuffNameFn).ShowOn : ShowOn.Bar,
+                IsPlacedMember(TileKind.Buff, id), showAll[2], showHidden[2], entry.Hidden);
+            if (where == Where.None) continue;
 
-            _tiles[n++] = new TrackedTile(TileKind.Buff, entry.BuffBaseId, false, entry.SkillId,
-                BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false);
+            Put(where, new TrackedTile(TileKind.Buff, id, false, entry.SkillId,
+                BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false), ref nb, ref nf);
         }
 
-        UpdateArrivalOrder(n);
+        UpdateArrivalOrder(nb);
         _tileComparer ??= new TileComparer(_arrivalOrder);
-        if (n > 1) Array.Sort(_tiles, 0, n, _tileComparer);
-        if (placed)
-        {
-            // Every placed tile, not just what fits the bar's rows; each placed window then picks its tile index.
-            _totalTileCount = _tileCount = n;
-            AssignPlacedTiles(n);   // Plugin.Placed.cs
-            return;
-        }
+        if (nb > 1) Array.Sort(_tiles, 0, nb, _tileComparer);
+        if (nf > 0) Array.Copy(_floatBuf, 0, _tiles, nb, nf);
+        _liveCount = nb + nf;
+        AssignPlacedTiles(nb, nb + nf);   // Plugin.Placed.cs — each Floating window picks its tile index
+
         _tilesPerRow    = ComputeTilesPerRow();
         _rowsVisible    = ComputeRowsVisible();
-        _totalTileCount = n;
+        _totalTileCount = nb;
         // Overflow: the last visible slot gives way to the round "+N" chip, so the chip always sits inside the panel
         // (a full last row + the chip would run past the right edge).
         int cap = _tilesPerRow * _rowsVisible;
-        _tileCount = n <= cap ? n : Math.Max(0, cap - 1);
+        _tileCount = nb <= cap ? nb : Math.Max(0, cap - 1);
     }
+
+    private void Put(Where where, in TrackedTile t, ref int nb, ref int nf)
+    {
+        if (where == Where.Floating) _floatBuf[nf++] = t;
+        else _tiles[nb++] = t;
+    }
+
+    // A skill is "hidden" (Show hidden items filters it from Show all) when its SkillTable row has no name or no icon.
+    // Before the table loads nothing counts as hidden (the old bar had no such filter for cooldowns).
+    private bool SkillHidden(int baseId) => _stBaseLoaded && !_stListSet.Contains(baseId);
 
     // Classify a debuff entry as an imagine lockout (live source skill, BuffTable.SkillId, then the curated lockout
     // map) — the same decision CombatMeter's ResolveDebuffIcon makes. See DebuffAttribution.

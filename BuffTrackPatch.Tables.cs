@@ -11,8 +11,13 @@ internal static partial class BuffTrackPatch
     // When ShowHidden is on the bar reads the FULL server buff list (pBuffList_ / buffList_) instead of the game's
     // display-filtered "showed" list (pShowedBuffList_ / showedBuffList_), so icon-less / internal buffs appear.
     // Both list getters resolve once and are bound to delegates (the showed one via ResolveShowedList in .Resolve.cs, the full one here);
-    // RefreshActiveBuffs picks between them at read-time from this flag. Set from Plugin whenever config changes.
+    // RefreshActiveBuffs picks between them at read-time from this flag. 2.5.0: on while the debuff OR the buff type has
+    // "Show hidden items" on (Plugin.Profile.cs ApplyReadMode); the bar then filters hidden ones per type.
     internal static bool ShowHidden;
+
+    // Picked buff / debuff ids (the Always-show list): a picked hidden effect ALWAYS shows, so with ShowHidden off the
+    // always-shown pass below also upserts these from the full list. Replaced on a selection change, never per refresh.
+    internal static readonly HashSet<int> PickedIds = new();
 
     private static Func<object, object?>? _getFullBuffList;
     private static bool                   _fullListResolved;
@@ -53,7 +58,7 @@ internal static partial class BuffTrackPatch
 
     private static void UpsertAlwaysShown(object comp, HashSet<int> live)
     {
-        if (ShowHidden || EffectText.AlwaysShownIds.Count == 0) return;   // ON: the main pass already reads the full list
+        if (ShowHidden || EffectText.AlwaysShownIds.Count == 0 && PickedIds.Count == 0) return;   // ON: the main pass already reads the full list
         if (!_fullListResolved) ResolveFullBuffList(comp);
         var list = _getFullBuffList?.Invoke(comp);
         if (list == null || !EnsureListAccess(list, ref _aswListType, ref _aswCount, ref _aswItem)) return;
@@ -64,7 +69,7 @@ internal static partial class BuffTrackPatch
             if (!_buffItemFieldsResolved) ResolveBuffItemFields(item);
             if (_bItemUuid == null || _bItemBaseId == null) return;
             int baseId = (int)_bItemBaseId(item);
-            if (!EffectText.AlwaysShownIds.Contains(baseId)) continue;
+            if (!EffectText.AlwaysShownIds.Contains(baseId) && !PickedIds.Contains(baseId)) continue;
             int uuid = (int)_bItemUuid(item);
             if (uuid == 0 || !live.Add(uuid)) continue;   // already read by the showed-list pass
             int layer     = _bItemLayer      != null ? (int)_bItemLayer(item)  : 1;

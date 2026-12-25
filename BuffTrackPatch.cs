@@ -144,7 +144,7 @@ internal static partial class BuffTrackPatch
         ResetTableCaches();   // Tables.cs
         _loggedError = _diagLogged = false;
         _lastDemandTick = 0; _cachedPlayerUuid = 0; _playerUuidTick = 0;
-        _live.Clear(); _stale.Clear();
+        _live.Clear(); _stale.Clear(); PickedIds.Clear();
     }
 
     internal static void RefreshActiveBuffs()

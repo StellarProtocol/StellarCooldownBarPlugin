@@ -71,8 +71,7 @@ public sealed partial class Plugin
     private CentreBurst? _settingsCentre;
     private Func<IWindowControl?>? _barAnchorFn, _screenAnchorFn;   // bound once (no delegate per open)
 
-    // F8 / the bar's gear: toggle; opening centres on the bar. Hiding also drops the help tip, the size popover and a
-    // pending confirm.
+    // F8 / the bar's gear: toggle; opening centres on the bar. Hiding also closes the help tip and the Item window.
     private void ToggleSettings()
     {
         if (_settings.IsShown) CloseSettings();
@@ -93,17 +92,15 @@ public sealed partial class Plugin
     {
         _settings.SetVisible(false);
         _settingsCentre?.Stop();
-        CancelUntickAll();
         CloseHelp();
-        CloseSizePopover();   // Plugin.Settings.Placed.cs
+        CloseItemWindow();   // Plugin.Item.cs
     }
 
-    // OnUpdate: the help popover re-anchor, the centring burst and the confirm timeout. Each is a single compare when idle.
+    // OnUpdate: the help popover re-anchor and the centring bursts. Each is a single compare when idle.
     private void TickSettingsUi()
     {
         HelpRepositionTick();
-        SizePopRepositionTick();
         _settingsCentre?.Tick();
-        AdvanceUntickConfirm();   // Plugin.Settings.Feedback.cs
+        _itemCentre?.Tick();   // Plugin.Item.cs
     }
 }

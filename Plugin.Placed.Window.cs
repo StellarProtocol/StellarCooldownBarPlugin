@@ -11,7 +11,7 @@ namespace Stellar.CooldownBar;
 //   [tile]                  T1 at the effect's size: Default (the DISPLAY size) or its own override; each size is a
 //                           separately built variant (TileGeom) swapped by nested ConditionalElements — only the chosen
 //                           one is ever built (a Conditional builds a branch lazily on first show)
-// Window id "cooldownbar.placed.<kind>.<id>" is stable per effect, so the framework's layout storage keeps each
+// Window id "cooldownbar.placed.<kind>.<id>" (a Bar row: "cooldownbar.row.…") is stable per effect, so the framework's layout storage keeps each
 // position; Title = the effect name (the layout editor labels its outline with it). Visible ONLY while the effect is
 // active (ShouldRender reads the 10 Hz TileIdx — an O(1) read); the layout editor force-shows it regardless.
 public sealed partial class Plugin
@@ -31,7 +31,7 @@ public sealed partial class Plugin
     };
 
     private static string PlacedWindowId(PlacedEffect p)
-        => "cooldownbar.placed." + (p.Kind == TileKind.Cooldown ? "skill" : p.Kind == TileKind.Debuff ? "debuff" : "buff")
+        => (p.Style == FloatStyle.BarRow ? "cooldownbar.row." : "cooldownbar.placed.") + (p.Kind == TileKind.Cooldown ? "skill" : p.Kind == TileKind.Debuff ? "debuff" : "buff")
            + "." + p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private IWindowControl RegisterPlacedWindow(PlacedEffect p)
@@ -83,8 +83,8 @@ public sealed partial class Plugin
 
     private int PlacedGridPct()
     {
-        int m = _placedSize;
-        for (int s = 0; s < MaxPlaced; s++) if (_placed[s] is { } p) m = Math.Max(m, EffectiveSize(p));
+        int m = _prof.FloatSize;
+        for (int s = 0; s < MaxPlaced; s++) if (_placed[s] is { Style: FloatStyle.Tile } p) m = Math.Max(m, EffectiveSize(p));
         return m;
     }
 

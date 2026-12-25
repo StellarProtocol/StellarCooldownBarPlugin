@@ -28,7 +28,7 @@ public sealed partial class Plugin
         {
             var walk = TableWalk.Open("Bokura.SkillTableBase", "SkillTableBase", _services.Log, "SkillTable");
             if (walk == null) return true;
-            _stJob = new SkillTableLoad(walk, _showHidden);
+            _stJob = new SkillTableLoad(walk);
         }
         bool done;
         try { done = _stJob.Step(deadline); }
@@ -40,13 +40,14 @@ public sealed partial class Plugin
         }
         if (!done) return false;
         var j = _stJob; _stJob = null;
-        _stBaseIds = j.Ids.ToArray(); _stBaseNames = j.Names.ToArray(); _stBaseDescs = j.Descs.ToArray();
-        _stListSet = new HashSet<int>(j.Ids);
+        _stIds = j.Ids.ToArray(); _stNames = j.Names.ToArray(); _stDescs = j.Descs.ToArray();
+        _stHidden = j.Hidden.ToArray(); _stCount = _stIds.Length;
+        _stListSet = j.Named;
         _stAllSet  = j.All;
-        _baseSkillMemo.Clear();   // memoised mappings were made against the previous list (Hidden effects toggled)
-        _stBaseLoaded = _stBaseIds.Length > 0;
-        _seenDirty = true;
-        _services.Log.Info($"[Settings] loaded {_stBaseIds.Length} skills ({j.All.Count} rows) in {j.Slices} slices, "
+        _baseSkillMemo.Clear();   // memoised mappings were made against the previous table
+        _stBaseLoaded = _stCount > 0;
+        _skillTabDirty = true;
+        _services.Log.Info($"[Settings] loaded {_stCount} skills ({j.Named.Count} named) in {j.Slices} slices, "
             + $"{j.WorkMs:F1} ms");
         return true;
     }
@@ -58,7 +59,7 @@ public sealed partial class Plugin
         {
             var walk = TableWalk.Open("Bokura.BuffTableBase", "BuffTableBase", _services.Log, "BuffTable");
             if (walk == null) return true;
-            _btJob = new BuffTableLoad(walk, _showHidden);
+            _btJob = new BuffTableLoad(walk);
         }
         bool done;
         try { done = _btJob.Step(deadline); }
@@ -71,8 +72,8 @@ public sealed partial class Plugin
         if (!done) return false;
         var j = _btJob; _btJob = null;
         _buffAllSet = j.All;
-        j.Debuffs.Export(out _dtIds, out _dtNames, out _dtDescs, out _dtMembers, out _dtCount);
-        j.Buffs.Export(out _btIds, out _btNames, out _btDescs, out _btMembers, out _btCount);
+        j.Debuffs.Export(out _dtIds, out _dtNames, out _dtDescs, out _dtMembers, out _dtHidden, out _dtCount);
+        j.Buffs.Export(out _btIds, out _btNames, out _btDescs, out _btMembers, out _btHidden, out _btCount);
         _services.Log.Info($"[Settings] loaded {_dtCount} debuff groups, {_btCount} buff groups in {j.Slices} slices, "
             + $"{j.WorkMs:F1} ms");
         _buffTabLoaded = _dtCount > 0 || _btCount > 0;
@@ -152,9 +153,8 @@ public sealed partial class Plugin
         private long _workTicks;
         public int Slices { get; private set; }
         public double WorkMs => _workTicks * 1000.0 / Stopwatch.Frequency;
-        protected readonly bool ShowHidden;
 
-        protected TableLoadJob(TableWalk walk, bool showHidden) { _walk = walk; ShowHidden = showHidden; }
+        protected TableLoadJob(TableWalk walk) { _walk = walk; }
 
         public bool Step(long deadline)
         {
@@ -175,16 +175,22 @@ public sealed partial class Plugin
         protected abstract void Row(object row);
     }
 
+    // 2.5.0: the Always-show list ALWAYS includes hidden rows (tagged "hidden"), so both loads keep every row and record
+    // whether it is hidden; "Show hidden items" now only filters the bar's automatic part (Plugin.Seen.cs).
     private sealed class SkillTableLoad : TableLoadJob
     {
         public readonly List<int> Ids = new();
         public readonly List<string> Names = new();
         public readonly List<string> Descs = new();
+        public readonly List<bool> Hidden = new();
         public readonly HashSet<int> All = new();
+        // Named rows (name AND icon): the "listed" set of SelectionNormalizer.MapSkill — the mapping keeps its pre-2.5.0
+        // (Hidden effects off) answer, so a 392301 cooldown still lands on 3923 now that hidden rows are listed too.
+        public readonly HashSet<int> Named = new();
         private PropertyInfo? _piId, _piName, _piIcon, _piDesc;
         private bool _bound;
 
-        public SkillTableLoad(TableWalk walk, bool showHidden) : base(walk, showHidden) { }
+        public SkillTableLoad(TableWalk walk) : base(walk) { }
 
         protected override void Row(object row)
         {
@@ -199,30 +205,27 @@ public sealed partial class Plugin
             }
             int id = (int)(_piId?.GetValue(row) ?? 0);
             if (id <= 0) return;
-            All.Add(id);   // every row, before the Hidden-effects filter (SelectionNormalizer.MapSkill)
+            All.Add(id);   // every row (SelectionNormalizer.MapSkill)
             string name = (string?)(_piName?.GetValue(row)) ?? "";
             string icon = (string?)(_piIcon?.GetValue(row)) ?? "";
-            // Show-hidden: keep every id>0 row. An unnamed hidden skill still needs a usable list label.
-            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(icon))
-            {
-                if (!ShowHidden) return;
-                if (string.IsNullOrEmpty(name)) name = $"Skill {id}";
-            }
+            bool hidden = string.IsNullOrEmpty(name) || string.IsNullOrEmpty(icon);
+            if (!hidden) Named.Add(id);
+            if (string.IsNullOrEmpty(name)) name = $"Skill {id}";   // an unnamed hidden skill still needs a list label
             string desc = (string?)(_piDesc?.GetValue(row)) ?? "";
-            Ids.Add(id); Names.Add(name); Descs.Add(desc);
+            Ids.Add(id); Names.Add(name); Descs.Add(desc); Hidden.Add(hidden);
         }
     }
 
     private sealed class BuffTableLoad : TableLoadJob
     {
-        // Grouped by display Name (exact match, first-seen order).
+        // Grouped by display Name (exact match, first-seen order) — hidden and normal rows in SEPARATE groups.
         public readonly BuffGroupAccumulator Debuffs = new();
         public readonly BuffGroupAccumulator Buffs = new();
         public readonly HashSet<int> All = new();
         private PropertyInfo? _piId, _piName, _piIcon, _piType, _piDesc;
         private bool _bound;
 
-        public BuffTableLoad(TableWalk walk, bool showHidden) : base(walk, showHidden) { }
+        public BuffTableLoad(TableWalk walk) : base(walk) { }
 
         protected override void Row(object row)
         {
@@ -238,21 +241,22 @@ public sealed partial class Plugin
             }
             int id = (int)(_piId?.GetValue(row) ?? 0);
             if (id <= 0) return;
-            All.Add(id);   // before the Hidden-effects filter
+            All.Add(id);
             string gameName = (string?)(_piName?.GetValue(row)) ?? "";
             string icon = (string?)(_piIcon?.GetValue(row)) ?? "";
-            // A curated override (EffectText.cs) can list a hidden row even with "Show hidden" off (AlwaysShow), give it its
-            // name, and file it under Buffs whatever its BuffType (AsBuff — placeholder rows default to type 0 "Debuff").
+            // A curated override (EffectText.cs) makes a hidden row a normal one (AlwaysShow), gives it its name, and files
+            // it under Buffs whatever its BuffType (AsBuff — placeholder rows default to type 0 "Debuff").
             bool hasOv = EffectText.TryGetOverride(id, out var ov);
-            if (!ShowHidden && !(hasOv && ov.AlwaysShow) && (string.IsNullOrEmpty(gameName) || string.IsNullOrEmpty(icon))) return;
+            bool hidden = !(hasOv && ov.AlwaysShow) && (string.IsNullOrEmpty(gameName) || string.IsNullOrEmpty(icon));
             string desc = (string?)(_piDesc?.GetValue(row)) ?? "";
             int buffType = (int)(_piType?.GetValue(row) ?? -1);
-            // OFF: keep today's behaviour (raw game Name), except a curated override name. ON: the resolved label (game Name
-            // for real buffs, the English design name for hidden ones) for display AND grouping, so distinct hidden buffs
-            // don't collapse into one placeholder blob.
-            string name = ShowHidden || (hasOv && ov.Name.Length > 0) ? EffectText.ResolveLabel(id, gameName) : gameName;
+            // Normal rows: the raw game Name (a curated override name wins), grouped exactly as before 2.5.0, so a group's
+            // members — and so its ticked state — are unchanged by the migration. Hidden rows: the resolved label (the
+            // English design name) for display AND grouping, so distinct hidden buffs don't collapse into one placeholder
+            // blob — in their OWN groups: a hidden variant must not join (and so "untick") a normal group.
+            string name = hidden || (hasOv && ov.Name.Length > 0) ? EffectText.ResolveLabel(id, gameName) : gameName;
             bool debuff = buffType == 0 && !(hasOv && ov.AsBuff);
-            (debuff ? Debuffs : Buffs).Add(name, id, desc);
+            (debuff ? Debuffs : Buffs).Add(name, id, desc, hidden);
         }
     }
 }

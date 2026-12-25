@@ -18,9 +18,9 @@ public sealed partial class Plugin : IStellarPlugin
     private readonly IPluginServices _services;
     private readonly ILocalization _loc;
     private readonly IConfigSection _cfg;
-    private readonly CooldownBarSelection _selection;
+
     private readonly DebuffAttribution _attr;
-    private IWindowControl? _bar;              // null in Placed mode (Plugin.Placed.cs)
+    private IWindowControl? _bar;              // null while nothing can show on the Bar (Plugin.Placed.cs TickBarPresence)
     private readonly IWindowControl _settings;
     private readonly IWindowControl _tooltip;
     private readonly IHotkeyAction _toggleAction;
@@ -31,17 +31,7 @@ public sealed partial class Plugin : IStellarPlugin
     private int _tileCount;
     private const int MaxTiles = 64;
 
-    // Bar panel opacity (the Background slider): the rounded theme panel behind the tiles at this alpha (0 = fully
-    // see-through, 1 = solid). Persisted in config (same key as the old black box's opacity). Plugin.Bar.Frame.cs.
-    private float _bgOpacity;
-
-    // "Show hidden effects": when on, the picker lists ALL buff/skill rows (no Name/Icon filter) and the bar reads
-    // the full unfiltered buff list, so internal/icon-less effects can be tracked. Persisted in config.
-    private bool _showHidden;
-
-    // "Hide when empty" (Bar mode): the bar doesn't draw while it has no active tile, except in the layout editor.
-    // Position/size untouched (ShouldRender only). Persisted in config, default off.
-    private bool _hideEmpty;
+    // Bar background, Hide when empty, Show hidden items, …: all per profile now (Plugin.Profile.cs → _prof).
 
     public Plugin(IPluginServices services)
     {
@@ -49,12 +39,8 @@ public sealed partial class Plugin : IStellarPlugin
         _loc = services.Localization;
         _cfg = _services.Config.GetSection("cooldownbar");
         InitPerf();   // Plugin.Perf.cs — diagnostics-gated [CdPerf] probe; must precede BuildRoot
-        _bgOpacity = _cfg.Get("bar.bg_opacity", 0f);
-        _showHidden = _cfg.Get("bar.show_hidden", false);
-        _hideEmpty  = _cfg.Get("bar.hide_empty", false);
-        BuffTrackPatch.ShowHidden = _showHidden;               // full-vs-showed buff list source for the bar
         EffectText.GameText = services.GameText;   // English buff labels: the framework's central game text (EffectText.cs)
-        _selection = CooldownBarSelection.Load(_cfg);
+        InitProfile();        // Plugin.Profile.cs — the active profile (one-time migration of the pre-2.5.0 settings)
         InitNormalize();      // Plugin.Normalize.cs — has the stale-id conversion run on this install?
         _attr = new DebuffAttribution(
             buffSkillId:    id => _services.GameData.Combat.GetBuff(id)?.SkillId ?? 0,
@@ -65,13 +51,13 @@ public sealed partial class Plugin : IStellarPlugin
             () => _services.CombatSnapshot.ServerNowMs);   // framework server clock (Server-Clock-and-Ping-HUD.md)
 
         InitBarMigration();   // Plugin.Bar.Frame.cs — one-time saved-height → row-count mapping for the taller tile
-        InitPlaced();         // Plugin.Placed.cs — display mode, size, placement order, per-effect sizes
-        // Bar mode only: in Placed mode the bar is not registered at all (a removed window also leaves the layout
-        // editor; a hidden one would still be force-shown there). Placed windows register once the tables are loaded.
-        if (!_placedMode) _bar = RegisterBar();
+        // The Bar is registered only while something can show on it (Plugin.Placed.cs TickBarPresence — a removed window
+        // also leaves the layout editor, a hidden one would still be force-shown there). Floating windows register once
+        // the tables are loaded.
+        TickBarPresence();
 
         _helpWindow = RegisterHelpWindow();   // before Settings: its "?" buttons read _helpWindow on every refresh
-        _sizePop    = RegisterSizePopover();  // Plugin.Settings.Placed.cs — the per-effect size picker
+        _itemWin    = RegisterItemWindow();   // Plugin.Item.Window.cs — one picked item's settings
         _settings = BuildAndRegisterSettings();
         _tooltip  = BuildAndRegisterTooltip();
 
@@ -146,7 +132,7 @@ public sealed partial class Plugin : IStellarPlugin
         _toggleAction.Dispose();
         _tooltip.Remove();
         _helpWindow.Remove();
-        _sizePop.Remove();
+        _itemWin.Remove();
         _settings.Remove();
         _bar?.Remove();
         RemoveAllPlaced();  // Plugin.Placed.cs
@@ -167,13 +153,13 @@ public sealed partial class Plugin : IStellarPlugin
         // RefreshActiveBuffs walks the buff lists via reflection; running it every frame (even while the bar is
         // hidden) was a steady combat-time GC source. The window's Funcs still draw every frame from the last-built
         // _tiles samples, so the bar stays smooth; only the data refresh throttles.
-        // Placed mode: the same 10 Hz read while any placed tile COULD show (in world, no menu, or the layout editor) —
-        // the placed windows are hidden until their effect is active, so their own IsShown can't gate it.
+        // Floating windows: the same 10 Hz read while any Floating tile COULD show (in world, no menu, or the layout editor) —
+        // they are hidden until their effect is active, so their own IsShown can't gate it.
         // "Hide when empty" hides the bar through ShouldRender, so IsShown goes false while nothing is active: keep reading
-        // then too (only when nothing ELSE hides it — not in world, a menu, Placed mode), or it would never come back.
+        // then too (only when nothing ELSE hides it — not in world, a menu), or it would never come back.
         bool barShown = _bar != null && _bar.IsShown && !_perfOff;
         bool barLive = barShown || (_bar != null && !_perfOff && _hideEmpty && BarGateOpen());
-        bool placedLive = PlacedLive();   // Plugin.Placed.cs — false in Bar mode
+        bool placedLive = PlacedLive();   // Plugin.Placed.cs — false with no Floating window
         if (!placedLive && _placedLive) ClearPlacedTiles();   // gate closed: no stale tile may show on the next open
         _placedLive = placedLive;
         if (barLive || placedLive)
@@ -198,23 +184,24 @@ public sealed partial class Plugin : IStellarPlugin
             }
         }
         TickEagerTables();        // Plugin.Normalize.cs — table load + stale-id conversion, until done
-        TickPlaced();             // Plugin.Placed.cs — placed-window sync on a selection change, edit-mode icon fade
-        BgSaveTick();             // Plugin.Settings.cs — debounced config write after an opacity-slider drag
+        TickPlaced();             // Plugin.Placed.cs — Bar presence + Floating sync on a selection change, edit-mode icon fade
+        BgSaveTick();             // Plugin.Profile.cs — debounced config write after an opacity-slider drag
         TickTooltipPlace();       // Plugin.Tooltip.cs — re-assert cursor rect after destroy-on-hide remount
-        TickSettingsUi();         // Plugin.Settings.Open.cs — help re-anchor, open centring, Untick-all confirm timeout
+        TickSettingsUi();         // Plugin.Settings.Open.cs — help re-anchor, open centring, item window centring
         LogSnapshotDiag(deltaTime);   // Plugin.Diagnostics.cs — gated on STELLAR_DIAGNOSTICS
         if (CdPerf.On) PerfTick(deltaTime, perfUpdate);   // Plugin.Perf.cs
     }
 
     // Main thread, once, when the framework game text (IGameText.Ready) is ready. Labels resolved during the load window
-    // used the game-name fallback: drop the bar's cached badges, and if the Show-hidden picker tables were already built
-    // from fallback labels, rebuild them (now if the settings window is open, else on next access).
+    // used the game-name fallback: drop the bar's cached badges, and if the picker tables (which always list hidden rows
+    // under their resolved labels since 2.5.0) were already built from fallback labels, rebuild them (now if the settings
+    // window is open, else on next access / the eager world-entry load).
     private void OnGameTextReady()
     {
         _services.Log.Info("[CooldownBar] framework game text ready — buff labels re-resolved");
         ClearBarCaches();   // Plugin.Bar.Cache.cs
-        if (_showHidden) _btJob = null;   // a half-done sliced buff walk used fallback labels: restart it
-        if (_showHidden && _buffTabLoaded)
+        _btJob = null;      // a half-done sliced buff walk used fallback labels: restart it
+        if (_buffTabLoaded)
         {
             _buffTabLoaded = false;
             if (_settings.IsShown) EnsureBuffTabLoaded();   // re-applies the active debuff/buff search filters

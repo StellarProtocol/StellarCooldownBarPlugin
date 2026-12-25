@@ -1,0 +1,95 @@
+using System;
+
+namespace Stellar.CooldownBar;
+
+// The ACTIVE profile (CooldownBarProfile.cs): every setting of the Settings window lives in it, so the rest of the plugin
+// reads _prof.* (and _selection = its picks). Every change edits the active profile and is saved at once, under its key
+// prefix — the pre-2.5.0 keys are never written (downgrade safety).
+public sealed partial class Plugin
+{
+    private CooldownBarProfile _prof = null!;
+    private string _profPrefix = CooldownBarProfile.Prefix(0);
+
+    private CooldownBarSelection _selection => _prof.Selection;
+    private float _bgOpacity => _prof.BgOpacity;
+    private bool  _hideEmpty => _prof.HideEmpty;
+
+    private void InitProfile()
+    {
+        _prof = CooldownBarProfile.LoadOrMigrate(_cfg);   // one-time versioned migration on the first 2.5.0 start
+        ApplyReadMode();
+    }
+
+    // One click = one save (selection-change path; never per frame).
+    private void SaveProfile()
+    {
+        _prof.Write(_cfg, _profPrefix);
+        _cfg.Save();
+    }
+
+    // The buff list the bar reads: the full one while the debuff or the buff type shows hidden items (the bar filters
+    // per type), else the game's display list + the curated always-shown and the picked ids (BuffTrackPatch.Tables.cs).
+    private void ApplyReadMode() => BuffTrackPatch.ShowHidden = _prof.ShowHidden[1] || _prof.ShowHidden[2];
+
+    // On a selection change (TickBarPresence): a picked hidden buff / debuff always shows, so the bar must read it.
+    private void RefreshPickedBuffIds()
+    {
+        var s = BuffTrackPatch.PickedIds;
+        s.Clear();
+        s.UnionWith(_selection.DebuffIds);
+        s.UnionWith(_selection.BuffIds);
+    }
+
+    // ── SHOW AUTOMATICALLY (Plugin.Settings.Auto.cs) ──────────────────────────────────────────────────────────────
+    private void SetShowAll(int kind, bool on)
+    {
+        if (_prof.ShowAll[kind] == on) return;
+        _prof.ShowAll[kind] = on;
+        SaveProfile();
+        OnTrackedChanged();   // the Bar may appear / go (Plugin.Placed.cs TickBarPresence)
+        _selVersion++;        // header status
+    }
+
+    private void SetShowHiddenOf(int kind, bool on)
+    {
+        if (_prof.ShowHidden[kind] == on) return;
+        _prof.ShowHidden[kind] = on;
+        SaveProfile();
+        ApplyReadMode();
+    }
+
+    // ── DISPLAY ───────────────────────────────────────────────────────────────────────────────────────────────────
+    // Bar mode: hide the bar while it has no active tile (Plugin.cs BarHiddenWhenEmpty). One click → one save.
+    private void SetHideEmpty(bool on)
+    {
+        _prof.HideEmpty = on;
+        SaveProfile();
+    }
+
+    // SliderElement calls this on EVERY drag frame, and a config Save is a file write — one per frame while dragging
+    // hitched the game thread. Apply live + set in memory now; write to disk ~0.5 s after the last change (BgSaveTick in
+    // OnUpdate), and flush on Dispose. Mirrors StatInspector 7fc445a (Plugin-Performance-Rules.md §5).
+    private const long BgSaveDelayMs = 500;
+    private long _bgSaveAt = -1;   // Environment.TickCount64 when the pending save is due; -1 = nothing pending
+
+    private void SetBgOpacity(float v)
+    {
+        if (v == _prof.BgOpacity) return;
+        _prof.BgOpacity = v;
+        _cfg.Set(_profPrefix + "bar.bg_opacity", v);
+        _bgSaveAt = Environment.TickCount64 + BgSaveDelayMs;
+    }
+
+    private void BgSaveTick()
+    {
+        if (_bgSaveAt < 0 || Environment.TickCount64 < _bgSaveAt) return;
+        FlushBgSave();
+    }
+
+    private void FlushBgSave()
+    {
+        if (_bgSaveAt < 0) return;
+        _bgSaveAt = -1;
+        _cfg.Save();
+    }
+}
