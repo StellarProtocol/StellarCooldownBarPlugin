@@ -76,12 +76,11 @@ public sealed partial class Plugin
     // One kind chip "Skills 2": on = the kind's colour (cyan / red / green — the bar's tile colours) bold on its 22 %
     // wash, off = muted on the Tile; the ticked count is regular weight in both. Two complete chips in one fixed cell,
     // swapped by a Conditional (bold can't toggle live), sharing one hover flag — switching never moves anything.
-    // Layout: a chip-wide Cell around a CENTRED Row [name (natural width), count slot]. The Cell is what centres it: the
-    // chip's Bare Selectable hugs its child, so a Row of fixed cells inside it sat at the chip's LEFT edge (the old look).
-    // The old row was [right-aligned 56 px name box][left-aligned 30 px count box]. Likely cause of the "4 Skills" seen in
-    // game (not reproduced): drawn before its layout ran, both boxes sit on the same default rect, so the right-aligned
-    // name ends right of the left-aligned count. With both texts left-aligned now, the count can never land left of the
-    // name.
+    // Layout: a chip-wide Cell around a CENTRED Row [Cell(name), Cell(count slot)]. Both Row children MUST be plain,
+    // content-sized CellElements: DropBold and the count slot are Columns, and a Column in a Row reports itself growable,
+    // so it swallows the Row's spare width and Justify.Center has nothing left to centre (in game 2026-12-25, 9f5f1ba:
+    // inactive tabs sat left, the active one read "Skills ········ 4" — WindowBuilder-Patterns "DropBold / any Column in
+    // a centred Row steals the spare width"). A Cell with no Width / Weight is content-sized and never grows.
     private HudElement KindChip(int tab)
     {
         var hover = new HoverFlag();
@@ -94,8 +93,9 @@ public sealed partial class Plugin
         void Pick() => SwitchTab(tab);
         HudElement Inner(bool on) => new CellElement(new RowElement(new HudElement[]
         {
-            on ? DropBold(new TextElement(Label, Color: () => OnText(), NoWrap: true, FontSize: 13) { Bold = true })
-               : new TextElement(Label, Color: () => MutedText(), NoWrap: true),
+            new CellElement(on
+                ? DropBold(new TextElement(Label, Color: () => OnText(), NoWrap: true, FontSize: 13) { Bold = true })
+                : new TextElement(Label, Color: () => MutedText(), NoWrap: true)),
             CountSlot(Count, () => on ? Mix(OnText(), OnFill(), 0.2f) : MutedText(), KindCountSlotW),
         }, Gap: 4f, Justify: RowJustify.Center), Width: KindChipW);
         return new CellElement(new ConditionalElement(() => _activeTab == tab,
@@ -104,12 +104,14 @@ public sealed partial class Plugin
     }
 
     // A left-aligned count in a MIN-width slot: a fixed-width zero-height strut over the text, so the column is never
-    // narrower than `minW` but a longer count widens it (a fixed Cell would clip / spill it).
-    private static HudElement CountSlot(Func<string> count, Func<ColorRgba> color, float minW) => new ColumnElement(new HudElement[]
-    {
-        new SpacerElement(minW, 0.01f),
-        new TextElement(count, Color: () => color(), NoWrap: true),
-    }, Gap: 0.01f);
+    // narrower than `minW` but a longer count widens it (a fixed Cell would clip / spill it). The plain Cell around the
+    // Column makes it content-sized: a bare Column in a Row is growable and would stretch across the chip.
+    private static HudElement CountSlot(Func<string> count, Func<ColorRgba> color, float minW) => new CellElement(
+        new ColumnElement(new HudElement[]
+        {
+            new SpacerElement(minW, 0.01f),
+            new TextElement(count, Color: () => color(), NoWrap: true),
+        }, Gap: 0.01f));
 
     // The "Hidden" list filter: On = green bold on the green wash (the house On/Off chip's On), Off = muted on the Tile;
     // the label is "Hidden" in both states. 28 px, so it lines up with the search field and the ✕.
