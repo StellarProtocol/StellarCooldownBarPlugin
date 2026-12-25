@@ -11,7 +11,7 @@ namespace Stellar.CooldownBar;
 ///   ToolHeader: [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Profile: Default · Bar: all buffs + 4 picked · Floating: 2"]
 ///   PROFILE (per character): picker + New / Rename / Delete (Plugin.Settings.Profile.cs)
 ///   SHOW AUTOMATICALLY (on the Bar): Show all skill cooldowns / buffs / debuffs, each with an indented Show hidden items
-///   DISPLAY: Bar background · Hide when empty · Floating default size
+///   DISPLAY: Bar background · Hide when empty · Floating default size · Show names on tiles
 ///   ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
 /// SHOW AUTOMATICALLY: Plugin.Settings.Auto.cs; ALWAYS SHOW: Plugin.Settings.Show.cs; rows: Plugin.Settings.Rows.cs; where
 /// chip + gear: Plugin.Settings.Where.cs; row flash: Plugin.Settings.Feedback.cs; "?" popover: Plugin.Settings.Help.cs;
@@ -28,7 +28,7 @@ public sealed partial class Plugin
     // gaps) + 4 gaps of 10 = 684 + the list. 878 → the list gets ≈194 (7 rows); "New" adds the 34 px "Start from" row, which the list gives up. The list viewport is FLEXIBLE
     // (ConditionalElement Fill): it takes the column's spare height (TargetLens Select-window recipe).
     private const float SettingsWindowW = 420f;
-    private const float SettingsWindowH = 878f;
+    private const float SettingsWindowH = 912f;   // +34: DISPLAY "Show names on tiles" (2026-12-25)
     private const float SettingsGap     = 10f;   // between header / panels (the prototype's 10)
     private const float PanelGap        = 6f;    // inside a panel
     // Body 396 (420 − 2×12) − panel padding 2×10 = 376 inside a panel.
@@ -100,7 +100,7 @@ public sealed partial class Plugin
         { "", "cd.st.all.1", "cd.st.all.2", "cd.st.all.3", "cd.st.all.4", "cd.st.all.5", "cd.st.all.6", "cd.st.all.7" };
 
     // ── DISPLAY panel ─────────────────────────────────────────────────────────────────────────────────────────────
-    // Bar background · Hide when empty · Floating default size. (The 2.4 "Show as Bar / Placed" pills and the global
+    // Bar background · Hide when empty · Floating default size · Show names on tiles. (The 2.4 "Show as Bar / Placed" pills and the global
     // "Hidden effects" chip are gone: Show on is per item, Show hidden per type.)
     private HudElement BuildDisplaySection() => SectionPanel(() => _loc.T("cd.sec.display"), () => _loc.T("cd.sec.displayHint"),
         new HudElement[]
@@ -112,6 +112,11 @@ public sealed partial class Plugin
                 OnOffChip(() => _hideEmpty, SetHideEmpty),
                 HelpDot("cd.hideEmpty", "cd.help.hideEmpty", "cd.sec.display")),
             FloatSizeRow(),
+            SettingRow(
+                new CellElement(new TextElement(() => _loc.T("cd.tileNames"), Color: () => TextColor(), NoWrap: true)
+                    { Ellipsize = true }, Weight: 1f),
+                OnOffChip(() => _prof.ShowTileNames, SetTileNames),
+                HelpDot("cd.tileNames", "cd.help.tileNames", "cd.sec.display")),
         });
 
     private HudElement BackgroundRow() => SettingRow(

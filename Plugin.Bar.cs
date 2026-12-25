@@ -56,7 +56,7 @@ public sealed partial class Plugin
             int c = i;
             cells[i] = new ConditionalElement(
                 P(() => c < _tilesPerRow && r * _tilesPerRow + c < _tileCount),
-                BuildTile(() => r * _tilesPerRow + c, BarGeom));   // Plugin.Bar.Tile.cs
+                BuildTile(() => r * _tilesPerRow + c, BarGeom, null, () => _prof.ShowTileNames));   // Plugin.Bar.Tile.cs
         }
         cells[MaxTilesPerRow] = new ConditionalElement(
             P(() => _rowsVisible == r + 1 && _totalTileCount > _tileCount),

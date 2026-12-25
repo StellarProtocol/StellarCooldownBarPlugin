@@ -80,6 +80,7 @@ public sealed partial class Plugin
 
     private void SetItemStyle(FloatStyle s) { if (ItemFloating) ApplyItemCfg(ItemNow with { Style = s }); }
     private void SetItemSize(int pct)       { if (ItemFloating) ApplyItemCfg(ItemNow with { Size = pct }); }
+    private void SetItemNames(TileNames n)   { if (ItemFloating && ItemNow.Style == FloatStyle.Tile) ApplyItemCfg(ItemNow with { Names = n }); }
 
     // Every member gets the same settings, then one save; the Floating set re-syncs NOW when the tables are loaded, so the
     // list's where-chip can say "Bar · limit" right away.

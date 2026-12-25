@@ -1,4 +1,6 @@
 using System;
+using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
 
 namespace Stellar.CooldownBar;
 
@@ -59,6 +61,7 @@ public sealed partial class Plugin
     private void ReapplyProfile()
     {
         _isDebuffTrackedFn = _isBuffTrackedFn = null;   // bound to the old selection
+        ApplyBarNameLayout();                           // the Bar's tile height may differ
         ApplyReadMode();
         _normDone = false;                              // convert stale ids of this profile too (Plugin.Normalize.cs)
         _placedSyncVer = -1;
@@ -113,6 +116,30 @@ public sealed partial class Plugin
     {
         _prof.HideEmpty = on;
         SaveProfile();
+    }
+
+    // "Show names on tiles": the Bar's tiles get a caption line, so the bar's row height changes → re-lay it out (once).
+    private void SetTileNames(bool on)
+    {
+        if (_prof.ShowTileNames == on) return;
+        _prof.ShowTileNames = on;
+        SaveProfile();
+        ApplyBarNameLayout();
+    }
+
+    // The Bar's height limits are exactly 1..3 tile rows, and a tile is taller with its caption: set the new limits FIRST
+    // (WindowBuilder-Patterns §IWindowSizeLimits: the old max would clamp the new rect), then keep the same number of
+    // visible rows. Runs on the switch or a profile switch only, never per frame.
+    private bool _barNamesFor;   // the caption state the Bar's limits were set for
+
+    private void ApplyBarNameLayout()
+    {
+        if (_bar == null || _barNamesFor == _prof.ShowTileNames) return;
+        _barNamesFor = _prof.ShowTileNames;
+        int rows = Math.Max(1, _rowsVisible);
+        _bar.SetSizeLimits(150f, BarHeightFor(1), 1600f, BarHeightFor(MaxRows));
+        var r = _bar.Rect;
+        if (r.Width > 1f) _bar.SetRect(new WindowRect(r.X, r.Y, r.Width, BarHeightFor(rows)));
     }
 
     // SliderElement calls this on EVERY drag frame, and a config Save is a file write — one per frame while dragging

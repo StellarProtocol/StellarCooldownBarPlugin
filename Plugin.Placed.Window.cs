@@ -116,7 +116,7 @@ public sealed partial class Plugin
         Func<int> slot = () => PlacedSlot(p);
         Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;
         Func<int> size = () => EffectiveSize(p);
-        HudElement Variant(int i) => BuildTile(slot, PlacedGeoms[i], fade);
+        HudElement Variant(int i) => BuildTile(slot, PlacedGeoms[i], fade, () => PlacedNameShown(p));
         var tile = new ConditionalElement(P(() => size() == 75), Variant(0),
                    new ConditionalElement(P(() => size() == 100), Variant(1),
                    new ConditionalElement(P(() => size() == 125), Variant(2),

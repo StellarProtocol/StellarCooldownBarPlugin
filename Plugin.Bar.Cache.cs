@@ -62,6 +62,22 @@ public sealed partial class Plugin
         return s;
     }
 
+    // ── Name caption ("Show names on tiles") ─────────────────────────────────────────────────────────────────────────
+    // The resolved, tag-stripped name per (kind, id) — the same EffectText resolution as the badge — cached once the game
+    // row exists (cleared with the other caches when the translated text arrives).
+    private readonly Dictionary<(TileKind, int), string> _captionCache = new();
+
+    private string TileCaptionText(int idx)
+    {
+        if (!SlotValid(idx)) return "";
+        var t = _tiles[idx];
+        var key = (t.Kind, t.Id);
+        if (_captionCache.TryGetValue(key, out var s)) return s;
+        s = StripTags(TileName(idx, out bool known));
+        if (known) _captionCache[key] = s;
+        return s;
+    }
+
     // ── Icon ─────────────────────────────────────────────────────────────────
     private sealed class IconEntry
     {
@@ -148,6 +164,7 @@ public sealed partial class Plugin
         Array.Clear(_secKey); Array.Clear(_secStr);
         Array.Clear(_chipN); Array.Clear(_chipStr);
         _abbrevCache.Clear();
+        _captionCache.Clear();
         _iconCache.Clear();
         _overflowN = int.MinValue; _overflowStr = "";
     }

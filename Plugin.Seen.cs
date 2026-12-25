@@ -31,9 +31,12 @@ public sealed partial class Plugin
     private const float ChromePad  = 12f;   // Borderless padding, each side
     private const int   MaxRows    = 3;     // rows in the UI
 
+    // A bar tile's height now: the card, plus the name caption (gap + line) while "Show names on tiles" is on.
+    private float TileHNow => _prof.ShowTileNames ? TileH + BarGeom.NameGap + BarGeom.NameH : TileH;
+
     // Window height that fits exactly `rows` tile rows under the caption (the HUD window's min = 1 row, max = 3).
-    private static float BarHeightFor(int rows)
-        => ChromePad * 2f + CaptionH + TileVGap + rows * TileH + (rows - 1) * TileVGap;
+    private float BarHeightFor(int rows)
+        => ChromePad * 2f + CaptionH + TileVGap + rows * TileHNow + (rows - 1) * TileVGap;
 
     // Arrival-order tracking: maps (kind, id) → monotonic sequence number assigned on first appearance.
     // Pruned each tick so a re-activated tile gets a fresh (later) number instead of keeping its old position.
@@ -226,7 +229,7 @@ public sealed partial class Plugin
         float h = BarHeight;
         if (h <= 0f) return 1;
         float avail = h - (ChromePad * 2f + CaptionH + TileVGap) + TileVGap + 0.5f;
-        return Math.Min(MaxRows, Math.Max(1, (int)(avail / (TileH + TileVGap))));
+        return Math.Min(MaxRows, Math.Max(1, (int)(avail / (TileHNow + TileVGap))));
     }
 
     // A buff/debuff tile's sample: -1 = permanent (Duration 0), else SnapRemain (remaining at SnapTick).

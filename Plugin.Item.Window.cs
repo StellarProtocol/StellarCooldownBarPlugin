@@ -20,12 +20,14 @@ public sealed partial class Plugin
     private const float ItemWindowW  = 420f;
     // Title bar 32 + padding 24 + header 42 + SHOW ON ≈64 + FLOATING ≈126 (caption, 2 rows of 28, the 18 px note) +
     // footer 28 + 3 gaps of 10 = 346.
-    private const float ItemWindowH  = 350f;
+    // (+10 since the last FLOATING slot is a 28 px row: "Show name" for a Tile, the width note for a Bar row.)
+    private const float ItemWindowH  = 360f;
     private const float ItemChoiceW  = 96f;    // Bar / Floating / Never (fil "Lumulutang" ≈ 78 bold 13)
-    private const float ItemLabelW   = 52f;    // "Style" / "Size"
+    private const float ItemLabelW   = 80f;    // "Style" / "Size" / "Show name"
     private const float ItemStyleW   = 96f;    // Tile / Bar row
     private const float ItemDefaultW = 60f;    // "Default" (fil "Default", th "ปกติ")
     private const float ItemNoteH    = 18f;
+    private const float ItemNameW    = 64f;    // On / Off (the 64 px On/Off chip width)
 
     private IWindowControl RegisterItemWindow() => _services.Windows.Register(new WindowRegistration(
         new WindowSpec(
@@ -65,8 +67,13 @@ public sealed partial class Plugin
                 StateChip(() => _loc.T("cd.item.barRow"), () => _loc.T("cd.item.barRow"),
                     () => ItemPicked && ItemNow.Style == FloatStyle.BarRow, () => SetItemStyle(FloatStyle.BarRow), ItemStyleW, () => ItemFloating)),
             SettingRow(ItemLabel("cd.size"), ItemSizeChips()),
-            new TextElement(() => ItemFloating && ItemNow.Style == FloatStyle.BarRow ? _loc.T("cd.item.widthNote") : string.Empty,
-                Color: () => MutedText(), NoWrap: true, FontSize: 12) { RichEmoji = true, Ellipsize = true, Height = ItemNoteH },
+            // One 28 px slot: a Tile's "Show name" [Default] [On] [Off] (Default = the DISPLAY switch), or — Bar row, which
+            // shows the name anyway — the muted width note.
+            new ConditionalElement(() => ItemPicked && ItemNow.Style == FloatStyle.BarRow,
+                SettingRow(new TextElement(() => ItemFloating ? _loc.T("cd.item.widthNote") : string.Empty,
+                    Color: () => MutedText(), NoWrap: true, FontSize: 12) { RichEmoji = true, Ellipsize = true, Height = ItemNoteH }),
+                SettingRow(ItemLabel("cd.item.showName"), ItemNameChip("cd.size.default", TileNames.Default, ItemDefaultW),
+                    ItemNameChip("cd.chip.on", TileNames.On, ItemNameW), ItemNameChip("cd.chip.off", TileNames.Off, ItemNameW))),
         }),
         new RowElement(new HudElement[]
         {
@@ -101,6 +108,14 @@ public sealed partial class Plugin
     {
         Func<string> label = () => _loc.T(key);
         return StateChip(label, label, () => ItemIs(on), () => SetItemShowOn(on), ItemChoiceW);
+    }
+
+    // A Floating Tile's own name caption: Default (the DISPLAY "Show names on tiles") / On / Off. Enabled for a Floating Tile.
+    private HudElement ItemNameChip(string key, TileNames n, float width)
+    {
+        Func<string> label = () => _loc.T(key);
+        return StateChip(label, label, () => ItemPicked && ItemNow.Names == n, () => SetItemNames(n), width,
+            () => ItemFloating && ItemNow.Style == FloatStyle.Tile);
     }
 
     // [Default] [75%] … [200%] — Default = follow the Floating default size (DISPLAY).

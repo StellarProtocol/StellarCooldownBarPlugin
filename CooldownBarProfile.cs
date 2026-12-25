@@ -21,6 +21,8 @@ internal sealed partial class CooldownBarProfile
     public readonly bool[] ShowHidden = new bool[3];
     public float BgOpacity;
     public bool  HideEmpty;
+    /// <summary>DISPLAY "Show names on tiles": the Bar's tiles, and the default for Floating Tiles. Default off.</summary>
+    public bool  ShowTileNames;
     public int   FloatSize = DefaultFloatSize;
     /// <summary>Floating placement order (row keys, ShowRules.Key) — rows already placed keep their window.</summary>
     public readonly List<long> FloatOrder = new();
@@ -43,6 +45,7 @@ internal sealed partial class CooldownBarProfile
         ReadFlags(cfg.Get<int[]?>(prefix + "show.hidden", null), p.ShowHidden, false);
         p.BgOpacity = Math.Clamp(cfg.Get(prefix + "bar.bg_opacity", 0f), 0f, 1f);
         p.HideEmpty = cfg.Get(prefix + "bar.hide_empty", false);
+        p.ShowTileNames = cfg.Get(prefix + "tile.names", false);
         p.FloatSize = ItemCfg.NormalizeSize(cfg.Get(prefix + "float.size", DefaultFloatSize));
         foreach (var k in cfg.Get(prefix + "float.order", Array.Empty<long>()) ?? Array.Empty<long>()) p.FloatOrder.Add(k);
         return p;
@@ -68,6 +71,7 @@ internal sealed partial class CooldownBarProfile
         cfg.Set(prefix + "show.hidden", Flags(ShowHidden));
         cfg.Set(prefix + "bar.bg_opacity", BgOpacity);
         cfg.Set(prefix + "bar.hide_empty", HideEmpty);
+        cfg.Set(prefix + "tile.names", ShowTileNames);
         cfg.Set(prefix + "float.size", FloatSize);
         cfg.Set(prefix + "float.order", FloatOrder.ToArray());
     }
@@ -77,7 +81,7 @@ internal sealed partial class CooldownBarProfile
     {
         var c = new CooldownBarProfile
         {
-            Selection = Selection.Clone(), BgOpacity = BgOpacity, HideEmpty = HideEmpty, FloatSize = FloatSize,
+            Selection = Selection.Clone(), BgOpacity = BgOpacity, HideEmpty = HideEmpty, ShowTileNames = ShowTileNames, FloatSize = FloatSize,
         };
         Array.Copy(ShowAll, c.ShowAll, 3);
         Array.Copy(ShowHidden, c.ShowHidden, 3);

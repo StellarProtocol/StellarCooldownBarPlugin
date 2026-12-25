@@ -40,6 +40,7 @@ public sealed partial class Plugin
         public string   Name = string.Empty;
         public FloatStyle Style;                  // Tile or Bar row — a change re-registers the window (other id)
         public int      Size;                     // the item's own size %, 0 = the Floating default size
+        public TileNames Names;                   // a Tile's own name caption choice (Default = the DISPLAY switch)
         public int      Slot;                     // 0..MaxPlaced-1: sample index + default column position
         public IWindowControl? Win;
         public int      TileIdx = -1;             // live _tiles index this refresh, -1 = not active
@@ -90,6 +91,9 @@ public sealed partial class Plugin
     private bool PlacedSample(PlacedEffect p) => PlacedSlot(p) >= MaxTiles;
 
     private int EffectiveSize(PlacedEffect p) => p.Size > 0 ? p.Size : _prof.FloatSize;
+
+    // A Floating Tile's name caption: its own On / Off, else the DISPLAY "Show names on tiles" switch (ShowRules, tested).
+    private bool PlacedNameShown(PlacedEffect p) => ShowRules.TileNameShown(p.Names, _prof.ShowTileNames);
 
     // RebuildSnapshot: the first live tile of each Floating row (a group may have several members active), from the
     // Floating segment [from, to) of _tiles.
@@ -161,6 +165,7 @@ public sealed partial class Plugin
             string nm = StripTags(r.Name);
             if (!string.Equals(p.Name, nm, StringComparison.Ordinal)) { p.Name = nm; _rowNameStr[p.Slot] = null; }
             p.Size = cfg.Size;
+            p.Names = cfg.Names;
             _placedKeys.Add(k);
             foreach (int m in r.Members) _placedByMember.TryAdd(PKey(r.Kind, m), p);
         }
@@ -308,7 +313,7 @@ public sealed partial class Plugin
         RefreshPickedBuffIds();   // BuffTrackPatch reads picked hidden buffs too (Plugin.Profile.cs)
         bool want = _prof.ShowAll[0] || _prof.ShowAll[1] || _prof.ShowAll[2] || anyBarPick || _notPlacedKeys.Count > 0
                     || !_anyFloatingPick;
-        if (want && _bar == null) _bar = RegisterBar();   // same id → the saved rect comes back
+        if (want && _bar == null) { _bar = RegisterBar(); _barNamesFor = _prof.ShowTileNames; }   // same id → the saved rect comes back
         else if (!want && _bar != null)
         {
             _bar.Remove();

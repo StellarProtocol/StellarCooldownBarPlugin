@@ -24,15 +24,25 @@ internal enum FloatStyle
     BarRow = 1,
 }
 
+/// <summary>A Floating Tile's name caption: follow the DISPLAY "Show names on tiles" switch, or always / never.</summary>
+internal enum TileNames
+{
+    Default = 0,
+    On = 1,
+    Off = 2,
+}
+
 /// <summary>Where one active effect ends up this refresh.</summary>
 internal enum Where { None = 0, Bar = 1, Floating = 2 }
 
 /// <summary>
 /// One picked item's settings. Absent from the selection = <see cref="Default"/> (Bar, Tile, Default size), so only
-/// non-default items are stored. <see cref="Size"/> 0 = Default (= the profile's Floating default size).
-/// Persisted packed in one int: ShowOn | Style &lt;&lt; 4 | Size &lt;&lt; 8.
+/// non-default items are stored. <see cref="Size"/> 0 = Default (= the profile's Floating default size). <see cref="Names"/>
+/// = a Floating Tile's name caption (Default = the DISPLAY switch).
+/// Persisted packed in one int: ShowOn | Style &lt;&lt; 4 | Size &lt;&lt; 8 | Names &lt;&lt; 16 (bits 16+ were always 0 before, so
+/// older saves read as Names = Default).
 /// </summary>
-internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Size)
+internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Size, TileNames Names = TileNames.Default)
 {
     public static readonly ItemCfg Default = new(ShowOn.Bar, FloatStyle.Tile, 0);
 
@@ -44,15 +54,16 @@ internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Siz
 
     public bool IsDefault => this == Default;
 
-    public int Pack() => (int)ShowOn | ((int)Style << 4) | (Size << 8);
+    public int Pack() => (int)ShowOn | ((int)Style << 4) | ((Size & 0xFF) << 8) | ((int)Names << 16);
 
     // Unknown values fall back to the defaults, never throw (a hand-edited / future config must not break the bar).
     public static ItemCfg Unpack(int v)
     {
-        int on = v & 0xF, st = (v >> 4) & 0xF, sz = v >> 8;
+        int on = v & 0xF, st = (v >> 4) & 0xF, sz = (v >> 8) & 0xFF, nm = (v >> 16) & 0xF;
         return new ItemCfg(on <= (int)ShowOn.Never ? (ShowOn)on : ShowOn.Bar,
                            st <= (int)FloatStyle.BarRow ? (FloatStyle)st : FloatStyle.Tile,
-                           ValidSize(sz) ? sz : 0);
+                           ValidSize(sz) ? sz : 0,
+                           nm <= (int)TileNames.Off ? (TileNames)nm : TileNames.Default);
     }
 }
 
@@ -68,6 +79,11 @@ internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Siz
 internal static class ShowRules
 {
     public const int MaxFloating = 30;
+
+    /// <summary>Does a Floating Tile show its name caption? Its own On / Off wins; Default follows the DISPLAY switch
+    /// <paramref name="globalOn"/> (which alone decides for the Bar's tiles).</summary>
+    public static bool TileNameShown(TileNames own, bool globalOn)
+        => own == TileNames.On || own == TileNames.Default && globalOn;
 
     /// <summary>(kind, id) → one long key (the old Placed key layout, so persisted "placed.order" keys stay valid).</summary>
     public static long Key(TileKind kind, int id) => ((long)kind << 32) | (uint)id;
