@@ -7,12 +7,15 @@ namespace Stellar.CooldownBar;
 
 /// <summary>
 /// Settings window, house style (approved 2026-12-25, <c>_scratch\prototypes\cooldownbar-showall-floating-APPROVED.md</c>).
-/// A fixed-size 420 px GlassMenu window, opened by F8 / the bar's gear / the launcher tile, top to bottom:
-///   ToolHeader: [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Profile: Default · Bar: all buffs + 4 picked · Floating: 2"]
-///   PROFILE (per character): picker + New / Rename / Delete (Plugin.Settings.Profile.cs)
-///   SHOW AUTOMATICALLY (on the Bar): Show all skill cooldowns / buffs / debuffs, each with an indented Show hidden items
-///   DISPLAY: Bar background · Hide when empty · Floating default size · Show names on tiles
-///   ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
+/// A fixed-size two-column GlassMenu window (826 × 638; owner 2026-12-25: the one-column 420 × 912 was too tall), opened by
+/// F8 / the bar's gear / the launcher tile:
+///   ToolHeader (full width): [40 px accent tile, white hourglass] [bold "Cooldown Bar" / muted "Profile: Default · Bar: all buffs + 4 picked · Floating: 2"]
+///   left column, top to bottom:
+///     PROFILE (per character): picker + New / Rename / Delete (Plugin.Settings.Profile.cs)
+///     SHOW AUTOMATICALLY (on the Bar): Show all skill cooldowns / buffs / debuffs, each with an indented Show hidden items
+///     DISPLAY: Bar background · Hide when empty · Floating default size · Show names on tiles
+///   right column, the full column height:
+///     ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
 /// SHOW AUTOMATICALLY: Plugin.Settings.Auto.cs; ALWAYS SHOW: Plugin.Settings.Show.cs; rows: Plugin.Settings.Rows.cs; where
 /// chip + gear: Plugin.Settings.Where.cs; row flash: Plugin.Settings.Feedback.cs; "?" popover: Plugin.Settings.Help.cs;
 /// tables + filter: Plugin.Settings.Tables.cs; the Item window: Plugin.Item*.cs; open / close: Plugin.Settings.Open.cs.
@@ -21,18 +24,24 @@ namespace Stellar.CooldownBar;
 /// </summary>
 public sealed partial class Plugin
 {
-    // Window: 420 wide, FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the empty note,
-    // feedback — can grow or shrink it (house rule 14). Height = title bar 32 + body padding 2×12 + header ≈42 + PROFILE ≈68 (padding 16 + caption 18 + one 28 px row + gap) + SHOW
-    // AUTOMATICALLY ≈238 (padding 16 + caption ≈18 + 6 rows of 28 + 6 gaps of 6) + DISPLAY ≈136 (padding 16 + caption + 3
-    // rows of 28 + 3 gaps) + ALWAYS SHOW without its list ≈104 (padding 16 + caption 18 + kind chips 24 + search 28 + 3
-    // gaps) + 4 gaps of 10 = 684 + the list. 878 → the list gets ≈194 (7 rows); "New" adds the 34 px "Start from" row, which the list gives up. The list viewport is FLEXIBLE
-    // (ConditionalElement Fill): it takes the column's spare height (TargetLens Select-window recipe).
-    private const float SettingsWindowW = 420f;
-    private const float SettingsWindowH = 912f;   // +34: DISPLAY "Show names on tiles" (2026-12-25)
-    private const float SettingsGap     = 10f;   // between header / panels (the prototype's 10)
+    // Window: two equal 396 px columns (the old one-column body, so every panel keeps its 376 px inside) + a 10 px column
+    // gap + body padding 2×12 = 826 wide. FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the
+    // empty note, the New form, feedback — can grow or shrink it (house rule 14).
+    // Left column = PROFILE ≈68 (padding 16 + caption 18 + one 28 px row + gap) + SHOW AUTOMATICALLY ≈238 (padding 16 +
+    // caption ≈18 + 6 rows of 28 + 6 gaps of 6) + DISPLAY ≈170 (padding 16 + caption + 4 rows of 28 + 4 gaps) + 2 gaps of 10
+    // = 496; New adds PROFILE's 34 px "Start from" row → 530, the tallest state, so the window is sized for it (in the
+    // other states the spare 34 px sits under DISPLAY; the right column never changes).
+    // Height = title bar 32 + body padding 2×12 + header ≈42 + gap 10 + 530 = 638.
+    // The right column is ONE panel, ALWAYS SHOW, stretched to the full 530: its list viewport is FLEXIBLE (ConditionalElement
+    // Fill, TargetLens Select-window recipe) and gets 530 − ≈104 (padding 16 + caption 18 + kind chips 24 + search 28 + 3
+    // gaps) ≈ 426 → 15 rows (was 7).
+    private const float SettingsColumnW = 396f;
+    private const float SettingsWindowW = 2f * SettingsColumnW + SettingsGap + 24f;   // 826
+    private const float SettingsWindowH = 638f;
+    private const float SettingsGap     = 10f;   // between header / panels / the two columns (the prototype's 10)
     private const float PanelGap        = 6f;    // inside a panel
-    // Body 396 (420 − 2×12) − panel padding 2×10 = 376 inside a panel.
-    private const float PanelInnerW     = SettingsWindowW - 24f - 20f;
+    // Column 396 − panel padding 2×10 = 376 inside a panel.
+    private const float PanelInnerW     = SettingsColumnW - 20f;
     private const float SettingsRowH    = 28f;
     private const float BgLabelW        = 110f;  // the prototype's fixed label column ("Background", th "พื้นหลัง")
     private const float BgValueW        = 40f;   // bold "100%"
@@ -53,10 +62,10 @@ public sealed partial class Plugin
                 // Gameplay tool: draw only while in-world, and hide during loading screens.
                 ShouldRender = () => _services.ClientState.Phase == GamePhase.World
                                      && (_services.ClientState.UiState & GameUIState.Loading) == 0,
-                // Framework pre-build (fw 2.30.0): the 14-row pool is built at the title screen and filled off-screen
+                // Framework pre-build (fw 2.30.0): the 18-row pool is built at the title screen and filled off-screen
                 // once in the world, so the first open is a re-show. The value lambdas only read plugin fields (+ _loc);
                 // the table loads AND the list rows wait for a real show (SelListCount reports 0 while hidden), so the
-                // fill never runs the reflection walks or binds 14 rows + icon loads in one frame.
+                // fill never runs the reflection walks or binds 18 rows + icon loads in one frame.
                 Prebuild = true,
             },
             BuildSettingsRoot(),
@@ -66,11 +75,25 @@ public sealed partial class Plugin
     private HudElement BuildSettingsRoot() => new ConfirmHostElement(new ColumnElement(new HudElement[]
     {
         ToolHeader("hourglass-24.png", () => _loc.T("cd.settings.title"), SettingsStatus),
-        BuildProfileSection(),   // Plugin.Settings.Profile.cs
-        BuildAutoSection(),      // Plugin.Settings.Auto.cs
-        BuildDisplaySection(),
-        BuildShowSection(),      // Plugin.Settings.Show.cs
+        new RowElement(new HudElement[]
+        {
+            SettingsColumn(new HudElement[]
+            {
+                BuildProfileSection(),   // Plugin.Settings.Profile.cs
+                BuildAutoSection(),      // Plugin.Settings.Auto.cs
+                BuildDisplaySection(),
+            }),
+            SettingsColumn(new HudElement[] { BuildShowSection() }),   // Plugin.Settings.Show.cs
+        }, Gap: SettingsGap),
     }, Gap: SettingsGap), _confirm);
+
+    // A fixed-width column that takes the row's FULL height and lays out from the top: a Row centres its children
+    // vertically, so each column sits in an always-true Conditional with Fill (KB WindowBuilder-Patterns "Two-column
+    // settings window", ChatTools). The Fill also passes the window's spare height down, so the right column's ALWAYS SHOW
+    // panel (whose list is itself a Fill Conditional) stretches to the left column's height.
+    private static HudElement SettingsColumn(HudElement[] panels) => new CellElement(
+        new ConditionalElement(static () => true, new ColumnElement(panels, Gap: SettingsGap), Fill: true),
+        Width: SettingsColumnW);
 
     // Opening / closing / the per-tick UI work: Plugin.Settings.Open.cs.
 

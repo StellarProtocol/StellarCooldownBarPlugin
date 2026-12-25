@@ -9,7 +9,8 @@ namespace Stellar.CooldownBar;
 // sliced jobs in Plugin.Settings.TableLoad.cs, plus the per-kind search filter. Picked rows float to the top.
 public sealed partial class Plugin
 {
-    private const int SettingsPoolSize = 14;
+    // ≥ the rows the two-column window's ≈426 px list can show at once (15.2 → up to 17 partly visible) + 1 margin row.
+    private const int SettingsPoolSize = 18;
 
     // ── Skills tab raw + filtered data ────────────────────────────────────────
     private int[]    _stIds       = Array.Empty<int>();   // every SkillTable row (id > 0)
