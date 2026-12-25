@@ -9,7 +9,8 @@ namespace Stellar.CooldownBar;
 /// PROFILE panel, the top of Settings (approved 2026-12-25, option B "remember per character"), caption right "per character":
 ///   [profile picker ▾ — takes the free width] [New] [Rename] [Delete]
 ///   New / Rename: the row becomes [name field] [Save] (primary) [Cancel]; New adds a "Start from" row:
-///   [Copy of &lt;current&gt;] (default) / [Fresh] (= new-install defaults).
+///   [Copy of &lt;current&gt;] (default) / [Fresh] (= new-install defaults). The field takes focus by itself; Enter = Save,
+///   Esc = Cancel.
 ///   Delete: the window's modal confirm (ConfirmHostElement) — "Delete “name”?" / "Its picked items and settings are
 ///   removed. Characters using it go back to Default." [Cancel] [Delete] (danger). Default can't be deleted (recessed).
 /// The picker is the framework ComboBox in Pick mode (fw 2.36; closed it is the house Pill dropdown): each row = the
@@ -61,15 +62,53 @@ public sealed partial class Plugin
         PillButton(() => _loc.T("cd.prof.delete"), NeutralFill, NeutralText, AskDeleteProfile, ProfDeleteLabelW,
             () => _profId != ProfileStore.DefaultId));
 
+    // The name field is built exactly like the ALWAYS SHOW search field (which takes typing): straight in the row at its
+    // fixed width — no CellElement wrapper — with cached delegates. It also takes keyboard focus by itself when New /
+    // Rename opens (FocusRequest, see TickProfileEdit), so the user can type at once; Enter = Save, Esc = Cancel.
     private HudElement ProfileEditRow() => SettingRow(
-        new CellElement(new InputElement(() => _profName, s => _profName = s ?? string.Empty, ProfFieldW,
-            OnChange: s => _profName = s ?? string.Empty)
+        new InputElement(_profNameGet ??= () => _profName, SubmitProfileName, ProfFieldW,
+            OnChange: _profNameSet ??= s => _profName = s ?? string.Empty)
         {
-            SingleLine = true,
-            Placeholder = () => _loc.T("cd.prof.namePh"),
-        }, Weight: 1f),
+            SingleLine   = true,   // one fixed 28 px line; Enter submits (→ Save) and ends the edit
+            Placeholder  = () => _loc.T("cd.prof.namePh"),
+            FocusRequest = () => _profFocusSeq,
+        },
         PrimaryButton(() => _loc.T("cd.prof.save"), SaveProfileEdit, ProfSaveLabelW, ProfileNameOk),
         NeutralButton(() => _loc.T("cd.prof.cancel"), CancelProfileEdit, ProfCancelLabelW));
+
+    private Func<string>? _profNameGet;
+    private Action<string>? _profNameSet;
+
+    // Enter in the name field = Save (a name that is empty or taken just stays in the form, like a recessed Save click).
+    private void SubmitProfileName(string s)
+    {
+        if (_profEdit == ProfEdit.None) return;   // a late submit after Cancel / close
+        _profName = s ?? string.Empty;
+        SaveProfileEdit();
+    }
+
+    // ── focus + Esc while New / Rename is open (TickSettingsUi → here; one compare while closed) ──────────────────
+    // Focus: InputElement.FocusRequest fires on a CHANGE of _profFocusSeq, but the edit row is a lazily built Conditional
+    // branch whose binding takes the value it sees at build time as its baseline — a bump in BeginNew/Rename would be
+    // swallowed on the first open (the branch builds on the next 10 Hz apply, after the bump). So the bump waits a few
+    // plugin ticks (≈ 0.2 s at ~30 Hz, ≥ 2 window applies) until the row exists.
+    // Esc: the framework's own Esc only DEFOCUSES a focused field (no callback to the plugin), so the key is read here.
+    // Framework.Update is throttled (not per frame), so this is a held-state edge — a tap shorter than one tick can be
+    // missed (KB WindowBuilder-Patterns "hotkey on the SAME key"); the Cancel pill always works.
+    private const int ProfFocusDelayTicks = 6;
+    private int _profFocusSeq, _profFocusDelay;
+    private bool _profEscHeld;
+
+    private void ArmProfileEdit() { _profFocusDelay = ProfFocusDelayTicks; _profEscHeld = true; }   // a held Esc must lift first
+
+    private void TickProfileEdit()
+    {
+        if (_profEdit == ProfEdit.None) return;
+        if (_profFocusDelay > 0 && --_profFocusDelay == 0) _profFocusSeq++;
+        bool esc = UnityEngine.Input.GetKey(UnityEngine.KeyCode.Escape);
+        if (esc && !_profEscHeld) CancelProfileEdit();
+        _profEscHeld = esc;
+    }
 
     private HudElement ProfileStartRow()
     {
@@ -131,11 +170,11 @@ public sealed partial class Plugin
     }
 
     // ── New / Rename / Delete ─────────────────────────────────────────────────────────────────────────────────────
-    private void BeginNewProfile() { _profEdit = ProfEdit.New; _profName = string.Empty; _profFresh = false; }
+    private void BeginNewProfile() { _profEdit = ProfEdit.New; _profName = string.Empty; _profFresh = false; ArmProfileEdit(); }
 
-    private void BeginRenameProfile() { _profEdit = ProfEdit.Rename; _profName = ProfileDisplayName(_profId); }
+    private void BeginRenameProfile() { _profEdit = ProfEdit.Rename; _profName = ProfileDisplayName(_profId); ArmProfileEdit(); }
 
-    private void CancelProfileEdit() { _profEdit = ProfEdit.None; _profName = string.Empty; }
+    private void CancelProfileEdit() { _profEdit = ProfEdit.None; _profName = string.Empty; _profFocusDelay = 0; }
 
     private bool ProfileNameOk()
     {

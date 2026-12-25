@@ -97,11 +97,12 @@ public sealed partial class Plugin
         CancelProfileEdit(); // Plugin.Settings.Profile.cs — an unsaved New / Rename is dropped
     }
 
-    // OnUpdate: the help popover re-anchor and the centring bursts. Each is a single compare when idle.
+    // OnUpdate: the help popover re-anchor, the centring bursts and the profile name form. Each is a single compare when idle.
     private void TickSettingsUi()
     {
         HelpRepositionTick();
         _settingsCentre?.Tick();
         _itemCentre?.Tick();   // Plugin.Item.cs
+        TickProfileEdit();     // Plugin.Settings.Profile.cs — New / Rename: focus the name field, Esc = Cancel
     }
 }
