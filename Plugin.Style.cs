@@ -28,7 +28,6 @@ public sealed partial class Plugin
     private const float SolidMinContrast = 3.0f;    // coloured text on its own wash / white on a solid fill: 3:1
     private const float AccentWashAlpha  = 0.22f;   // "on" chip = 22% wash of its colour
     private const float RowWashAlpha     = 0.16f;   // ticked list row = 16% wash of the kind colour (prototype)
-    private const float FlashWashAlpha   = 0.28f;   // the clicked row's green flash (house rule 13)
     private const float DangerWashAlpha  = 0.18f;   // a row the bar HIDES ("All except ticked" mode)
     private const float HoverMix         = 0.10f;   // hover = 10% MenuText over the fill
 

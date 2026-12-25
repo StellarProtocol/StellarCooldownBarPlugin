@@ -99,11 +99,8 @@ public sealed partial class Plugin
     {
         if (!ItemPicked) return;
         SetRowPicked(_itemKind, _itemMembers, false);   // forgets the settings too
-        OnEffectToggled(KindTab(_itemKind), _itemId, _itemName, false);
         CloseItemWindow();
     }
-
-    private static int KindTab(TileKind k) => k == TileKind.Cooldown ? 0 : k == TileKind.Debuff ? 1 : 2;
 
     // ── header ────────────────────────────────────────────────────────────────────────────────────────────────────
     private object? ItemIcon()

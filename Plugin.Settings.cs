@@ -17,7 +17,7 @@ namespace Stellar.CooldownBar;
 ///   right column, the full column height:
 ///     ALWAYS SHOW (picked items · N): kind tabs · search + ✕ · list (or "No … match")
 /// SHOW AUTOMATICALLY: Plugin.Settings.Auto.cs; ALWAYS SHOW: Plugin.Settings.Show.cs; rows: Plugin.Settings.Rows.cs; where
-/// chip + gear: Plugin.Settings.Where.cs; row flash: Plugin.Settings.Feedback.cs; "?" popover: Plugin.Settings.Help.cs;
+/// chip + gear: Plugin.Settings.Where.cs; "?" popover: Plugin.Settings.Help.cs;
 /// tables + filter: Plugin.Settings.Tables.cs; the Item window: Plugin.Item*.cs; open / close: Plugin.Settings.Open.cs.
 /// Tables load lazily the first time the window is SHOWN (game tables may not be ready at plugin init). Every change edits
 /// the active profile and is saved at once; the bar reflects it on its next 10 Hz rebuild.

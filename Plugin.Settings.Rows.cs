@@ -156,12 +156,10 @@ public sealed partial class Plugin
             new ConditionalElement(() => SlotHidden(slot), new CellElement(new TextElement(() => _loc.T("cd.sel.hidden"),
                 Color: () => MutedText(), Align: TextAlign.Right, NoWrap: true, FontSize: 11)
                 { RichEmoji = true, Ellipsize = true }, Width: HiddenTagW)) { Prebuild = true },
-            // Where-chip column (picked rows; ~1 s after a click the bold green "Added" / "Removed" instead). Same fixed
-            // cell either way, so a swap never moves the name.
-            new CellElement(new ConditionalElement(() => SlotFlashing(slot),
-                new TextElement(SelFlashLabel, Color: () => SelFlashTextColor(), Align: TextAlign.Center, NoWrap: true,
-                    FontSize: 13) { Bold = true },
-                WhereChipCell(slot)) { Prebuild = true }, Width: WhereChipW),   // Plugin.Settings.Where.cs
+            // Where-chip column: a tick shows the chip at once, an untick drops it (no "Added" / "Removed" flash —
+            // owner 2026-12-25: the chip itself is the feedback). Fixed cell, so the chip coming and going never moves
+            // the name.
+            new CellElement(WhereChipCell(slot), Width: WhereChipW),   // Plugin.Settings.Where.cs
             GearButtonSmall(slot),
             new SpacerElement(2f, 1f),               // right inset
         }, Gap: 6f),
@@ -174,12 +172,10 @@ public sealed partial class Plugin
 
     private TileKind ActiveKind => _activeTab == 0 ? TileKind.Cooldown : _activeTab == 1 ? TileKind.Debuff : TileKind.Buff;
 
-    // Tile → kind wash (picked) → green while its click flash runs; hover lightens whichever.
+    // Tile → kind wash (picked); hover lightens either.
     private ColorRgba EffectTileFill(int slot)
     {
-        var fill = SlotFlashing(slot)  ? Over(SelFlashColor() with { A = FlashWashAlpha }, TileColor())
-                 : !SlotTicked(slot)   ? TileColor()
-                 :                       Over(SelKindColor with { A = RowWashAlpha }, TileColor());
+        var fill = !SlotTicked(slot) ? TileColor() : Over(SelKindColor with { A = RowWashAlpha }, TileColor());
         return SelSlotHovered(slot) ? HoverFill(fill) : fill;
     }
 
@@ -260,7 +256,6 @@ public sealed partial class Plugin
         if (i < 0 || i >= SelFiltCount) return;
         bool on = !RowTicked(i);
         SetRowPicked(ActiveKind, RowMembers(i), on);
-        OnEffectToggled(_activeTab, SelFiltIds[i], SelFiltNames[i], on);   // Plugin.Settings.Feedback.cs
     }
 
     // Pick / unpick a whole list row: every member id (debuffs through SetDebuff, which keeps the imagine-lockout opt-out
