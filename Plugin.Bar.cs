@@ -157,7 +157,7 @@ public sealed partial class Plugin
             var sk = _services.GameData.Combat.GetSkill(t.Id);
             known = sk != null;
             // No row yet (table loading): "" as before — not cached, and no "Skill <id>" string built every frame.
-            return sk != null ? EffectText.ResolveSkillLabel(t.Id, sk.Name) : "";
+            return sk != null ? EffectText.ResolveSkillLabel(t.Id, sk.Value.Name) : "";
         }
         var bf = _services.GameData.Combat.GetBuff(t.Id);
         known = bf != null;
