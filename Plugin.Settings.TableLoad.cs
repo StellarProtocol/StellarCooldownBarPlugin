@@ -40,7 +40,8 @@ public sealed partial class Plugin
         }
         if (!done) return false;
         var j = _stJob; _stJob = null;
-        _stIds = j.Ids.ToArray(); _stNames = j.Names.ToArray(); _stDescs = j.Descs.ToArray();
+        _stIds = j.Ids.ToArray(); _stNames = j.Names.ToArray(); _stGameNames = j.GameNames.ToArray();
+        _stDescs = j.Descs.ToArray();
         _stHidden = j.Hidden.ToArray(); _stCount = _stIds.Length;
         _stListSet = j.Named;
         _stAllSet  = j.All;
@@ -86,6 +87,17 @@ public sealed partial class Plugin
     // Drop in-flight walks whose rows were read under settings that just changed (Hidden effects, translated labels),
     // or whose world went down mid-walk. The next Ensure / eager tick starts them again.
     private void CancelTableLoads() { _stJob = null; _btJob = null; }
+
+    // IGameText.Ready after the skill table was published: unnamed rows carry "Skill <id>" (the pre-ready fallback).
+    // Re-resolve every label in place from the kept raw names — one pass of dictionary lookups, once per session, and
+    // cheaper than a new reflected walk; the id sets and hidden flags don't depend on the labels, so they stay. Then
+    // re-filter (search matches the new labels) and re-sync the Floating rows (their names come from _stNames).
+    private void RelabelSkills()
+    {
+        for (int i = 0; i < _stCount; i++) _stNames[i] = EffectText.ResolveSkillLabel(_stIds[i], _stGameNames[i]);
+        _skillTabDirty = true;
+        AfterSkillLoad();
+    }
 
     // ── resumable reflection walk over Bokura.<X>TableBase.GetTable(false).Values ────────────────────────────────────
     private sealed class TableWalk
@@ -180,7 +192,8 @@ public sealed partial class Plugin
     private sealed class SkillTableLoad : TableLoadJob
     {
         public readonly List<int> Ids = new();
-        public readonly List<string> Names = new();
+        public readonly List<string> Names = new();       // display label (resolved)
+        public readonly List<string> GameNames = new();   // the row's raw game Name ("" = unnamed)
         public readonly List<string> Descs = new();
         public readonly List<bool> Hidden = new();
         public readonly HashSet<int> All = new();
@@ -210,9 +223,12 @@ public sealed partial class Plugin
             string icon = (string?)(_piIcon?.GetValue(row)) ?? "";
             bool hidden = string.IsNullOrEmpty(name) || string.IsNullOrEmpty(icon);
             if (!hidden) Named.Add(id);
-            if (string.IsNullOrEmpty(name)) name = $"Skill {id}";   // an unnamed hidden skill still needs a list label
+            // `hidden` stays decided by the RAW name/icon; only the label changes: an unnamed skill shows its English
+            // design name (EffectText.ResolveSkillLabel), else "Skill <id>". The raw name is kept for the re-label on
+            // IGameText.Ready (Plugin.cs OnGameTextReady → RelabelSkills).
             string desc = (string?)(_piDesc?.GetValue(row)) ?? "";
-            Ids.Add(id); Names.Add(name); Descs.Add(desc); Hidden.Add(hidden);
+            Ids.Add(id); Names.Add(EffectText.ResolveSkillLabel(id, name)); GameNames.Add(name); Descs.Add(desc);
+            Hidden.Add(hidden);
         }
     }
 

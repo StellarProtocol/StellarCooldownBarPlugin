@@ -199,9 +199,11 @@ public sealed partial class Plugin : IStellarPlugin
     // window is open, else on next access / the eager world-entry load).
     private void OnGameTextReady()
     {
-        _services.Log.Info("[CooldownBar] framework game text ready — buff labels re-resolved");
+        _services.Log.Info("[CooldownBar] framework game text ready — buff/skill labels re-resolved");
         ClearBarCaches();   // Plugin.Bar.Cache.cs
         _btJob = null;      // a half-done sliced buff walk used fallback labels: restart it
+        _stJob = null;      // same for the skill walk
+        if (_stBaseLoaded) RelabelSkills();   // Plugin.Settings.TableLoad.cs — in place, no new walk
         if (_buffTabLoaded)
         {
             _buffTabLoaded = false;

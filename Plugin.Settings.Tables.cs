@@ -15,7 +15,8 @@ public sealed partial class Plugin
 
     // ── Skills tab raw + filtered data ────────────────────────────────────────
     private int[]    _stIds       = Array.Empty<int>();   // every SkillTable row (id > 0)
-    private string[] _stNames     = Array.Empty<string>();
+    private string[] _stNames     = Array.Empty<string>();   // display labels (EffectText.ResolveSkillLabel)
+    private string[] _stGameNames = Array.Empty<string>();   // raw game names, for RelabelSkills on IGameText.Ready
     private string[] _stDescs     = Array.Empty<string>();
     private bool[]   _stHidden    = Array.Empty<bool>();  // no name or no icon → the "hidden" tag
     private int      _stCount     = 0;

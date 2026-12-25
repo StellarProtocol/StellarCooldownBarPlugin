@@ -144,8 +144,8 @@ public sealed partial class Plugin
         return _tiles[idx].FillAt(Environment.TickCount64);
     }
 
-    // Resolved display name for a tile — the source for the icon-less fallback badge. Skills use the game name;
-    // buffs/debuffs route through the unified translated resolver so hidden effects get a distinct NameDesign label.
+    // Resolved display name for a tile — the source for the icon-less fallback badge. Skills and buffs/debuffs both
+    // route through the unified translated resolvers (EffectText), so unnamed rows get their English design name.
     // `known` = the game row exists, so the result is final and safe to cache (Plugin.Bar.Cache.cs TileAbbrev).
     private string TileName(int idx, out bool known)
     {
@@ -156,7 +156,8 @@ public sealed partial class Plugin
         {
             var sk = _services.GameData.Combat.GetSkill(t.Id);
             known = sk != null;
-            return sk?.Name ?? "";
+            // No row yet (table loading): "" as before — not cached, and no "Skill <id>" string built every frame.
+            return sk != null ? EffectText.ResolveSkillLabel(t.Id, sk.Name) : "";
         }
         var bf = _services.GameData.Combat.GetBuff(t.Id);
         known = bf != null;

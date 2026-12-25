@@ -3,8 +3,8 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.CooldownBar;
 
-// Buff name / description resolution for every surface (picker, bar ingestion, tile fallback badge, tooltip), so they
-// all show the SAME label. The English text comes from the framework's central translated game text
+// Buff (and skill) name / description resolution for every surface (picker, bar ingestion, tile fallback badge,
+// tooltip), so they all show the SAME label. The English text comes from the framework's central translated game text
 // (IPluginServices.GameText, fw ≥ 2.33.0 — Buff-Tracking.md "IGameText"); the plugin used to embed its own 8.6 MB
 // BuffTable.json for this. Only the hand-made per-effect overrides below stay in the plugin.
 internal static class EffectText
@@ -88,5 +88,31 @@ internal static class EffectText
     {
         if (!string.IsNullOrEmpty(gameDesc) && !IsPlaceholderName(gameDesc)) return gameDesc!;
         return GameText?.GetDescription(GameTextKind.Buff, baseId) ?? "";
+    }
+
+    // The skill rows' "unnamed" filler in the EXTRACTED tables (场地标记01 = "field marker 01"; e.g. skill 1202). At
+    // runtime an unnamed skill's Name is usually just "" (Buff-Tracking.md "LIVE readback"), but frameworks before 2.43
+    // did not list this filler as a placeholder, so their ResolveDisplayName would hand it straight back as a "real" name.
+    private const string SkillFillerCn = "\u573a\u5730\u6807\u8bb001";   // 场地标记01
+
+    private static bool IsSkillPlaceholder(string? s) => s == SkillFillerCn || IsPlaceholderName(s);
+
+    // Skill label for every surface (picker list + search, Floating row / item window header via the picker names, the
+    // bar's icon-less badge, the tooltip). Same chain as ResolveLabel minus the overrides: a REAL game name wins, else
+    // the framework's English name / English design name (skill 1202: empty runtime Name → "Boyce ATK 02"), else
+    // "Skill <id>". Before GameText is wired this is the game name (or "Skill <id>").
+    internal static string ResolveSkillLabel(int skillId, string? gameName)
+    {
+        if (gameName == SkillFillerCn) gameName = null;   // never let an old framework return the filler as a name
+        var gt = GameText;
+        string label = gt != null ? gt.ResolveDisplayName(GameTextKind.Skill, skillId, gameName, out _) : gameName ?? "";
+        return label.Length == 0 || IsSkillPlaceholder(label) ? "Skill " + skillId : label;
+    }
+
+    // Skill description: the game's own wins when present and not the filler; else the framework's English one.
+    internal static string ResolveSkillDesc(int skillId, string? gameDesc)
+    {
+        if (!string.IsNullOrEmpty(gameDesc) && !IsSkillPlaceholder(gameDesc)) return gameDesc!;
+        return GameText?.GetDescription(GameTextKind.Skill, skillId) ?? "";
     }
 }

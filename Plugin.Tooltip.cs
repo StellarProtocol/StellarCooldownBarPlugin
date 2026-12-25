@@ -109,8 +109,8 @@ public sealed partial class Plugin
         if (t.Kind == TileKind.Cooldown)
         {
             var info = _services.GameData.Combat.GetSkill(t.Id);
-            _tipName = StripTags(info?.Name);
-            _tipDesc = StripTags(info?.Description);
+            _tipName = StripTags(EffectText.ResolveSkillLabel(t.Id, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveSkillDesc(t.Id, info?.Description));
         }
         else
         {
@@ -131,9 +131,10 @@ public sealed partial class Plugin
         {
             int fi = _stOffset + idx;
             if (fi >= _stFiltCount) return;
-            var info = _services.GameData.Combat.GetSkill(_stFiltIds[fi]);
-            _tipName = StripTags(info?.Name);
-            _tipDesc = StripTags(info?.Description);
+            int sid = _stFiltIds[fi];
+            var info = _services.GameData.Combat.GetSkill(sid);
+            _tipName = StripTags(EffectText.ResolveSkillLabel(sid, info?.Name));
+            _tipDesc = StripTags(EffectText.ResolveSkillDesc(sid, info?.Description));
             _tipTex  = StIcon(idx);
             _tipUv   = _stUv[idx];
         }
