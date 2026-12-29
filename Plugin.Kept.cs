@@ -10,10 +10,11 @@ namespace Stellar.CooldownBar;
 /// (<see cref="ItemCfg.KeepsShown"/>: Bar or Floating) keeps a tile while it is not active:
 /// <list type="bullet">
 /// <item>skill off cooldown (or never cast): bright icon, EMPTY bar, footer "Ready" in the kind colour;</item>
-/// <item>buff / debuff not on you (or never seen): full brightness too (NOT faded — owner after the in-game test,
-/// 2026-12-29: the fade looked odd), EMPTY bar, footer "-" (<see cref="CdTimeFormat.KeptInactive"/>) in the kind colour,
-/// styled and placed exactly like "Ready";</item>
-/// <item>Bar row: empty bar, full brightness, "Ready" / "-" on the right where the time goes.</item>
+/// <item>buff / debuff not on you (or never seen): card, ring, bar and text at full brightness (the whole-tile fade
+/// looked odd — owner after the in-game test, 2026-12-29), only the ICON dimmed (<see cref="KeptIconFade"/>, the sample
+/// amount); EMPTY bar; footer "-" (<see cref="CdTimeFormat.KeptInactive"/>) in the kind colour, styled and placed
+/// exactly like "Ready";</item>
+/// <item>Bar row: empty bar, "Ready" / "-" on the right where the time goes, a buff / debuff dims its icon only.</item>
 /// </list>
 /// The placeholder is an ordinary <see cref="TrackedTile"/> with <c>Kept = true</c>, appended by RebuildSnapshot
 /// (Plugin.Seen.cs) for every kept row none of whose members produced a live tile this refresh, so the Bar, Floating Tiles
@@ -116,4 +117,14 @@ public sealed partial class Plugin
     // A kept row's rank at the front of the Bar (any member, live or placeholder); int.MaxValue = not kept.
     private int KeptRank(in TrackedTile t)
         => _keptByMember.Count != 0 && _keptByMember.TryGetValue(PKey(t.Kind, t.Id), out int r) ? r : int.MaxValue;
+
+    // The ICON's alpha multiplier (GameTextureElement.Opacity): an inactive kept buff / debuff dims its icon alone, by the
+    // layout-editor sample amount; card, ring, bar and "-" stay bright (owner 2026-12-29). A kept skill is READY → bright.
+    // Polled per frame: read in place, no struct copy.
+    private float KeptIconFade(int idx)
+    {
+        if (!SlotValid(idx)) return 1f;
+        ref readonly var t = ref _tiles[idx];
+        return t.Kept && t.Kind != TileKind.Cooldown ? SampleFade : 1f;
+    }
 }

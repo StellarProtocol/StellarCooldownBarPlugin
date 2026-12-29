@@ -6,8 +6,8 @@ namespace Stellar.CooldownBar;
 
 // Floating style "Bar row" (approved 2026-12-25, option A "icon inside the bar"; look = TargetLens "Target Effects" row,
 // Plugin.BuffListWindow.cs / Plugin.Crest.cs on its origin/main). One Borderless window per effect (like a Tile), moved
-// independently in the layout editor; hidden while the effect is inactive (unless "Keep showing": an empty bar at full
-// brightness, a skill reads "Ready", a buff / debuff "-" — Plugin.Kept.cs); a faded sample in the layout editor.
+// independently in the layout editor; hidden while the effect is inactive (unless "Keep showing": an empty bar, a skill
+// reads "Ready", a buff / debuff "-" with a dimmed icon — Plugin.Kept.cs); a faded sample in the layout editor.
 //   LayerStack (fw ≥ 2.34 for the rounded gradient bar):
 //     base    = the time bar (Modern BarElement, rounded, vertical gradient + gloss on a dark track; fill = the REMAINING
 //               fraction — a skill drains its remaining cooldown too); its own label = the name, bold + outlined,
@@ -116,7 +116,7 @@ public sealed partial class Plugin
     private HudElement BuildRowRoot(PlacedEffect p)
     {
         Func<int> slot = () => PlacedSlot(p);
-        Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;   // a kept item is never faded (Plugin.Kept.cs)
+        Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;   // kept: icon-only dim (KeptIconFade, Plugin.Kept.cs)
         var grad = p.Kind == TileKind.Debuff ? GradRowDebuff : p.Kind == TileKind.Buff ? GradRowBuff : GradRowSkill;
         HudElement Variant(int i) => BuildRow(p, slot, RowGeoms[i], grad, fade);
         Func<int> size = () => EffectiveSize(p);
@@ -152,7 +152,7 @@ public sealed partial class Plugin
         {
             new SpacerElement(g.Pad, g.BarH),
             new LayerStackElement(
-                new GameTextureElement(P(() => RowIcon(slot(), g.Icon)), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true, Opacity = fade },
+                new GameTextureElement(P(() => RowIcon(slot(), g.Icon)), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true, Opacity = () => fade() * KeptIconFade(slot()) },
                 new StackLayer(new BubbleElement(new SpacerElement())
                 {
                     FillColor = Clear, CornerRadius = g.IconRadius, PaddingX = 0f, PaddingY = 0f,

@@ -66,7 +66,7 @@ public sealed partial class Plugin
 
     // `slot` = the _tiles index this tile shows (re-read every refresh). `fade` (Floating edit-mode samples): an alpha
     // multiplier on every fill / ring / text colour and the icon; null = solid (the bar: one null check per colour poll).
-    // Inactive kept items are NOT faded (owner 2026-12-29) — they differ only by the empty bar + "Ready" / "-" footer.
+    // An inactive kept item is NOT faded (owner 2026-12-29): empty bar + "Ready" / "-", a buff / debuff dims its icon only.
     // `showName` ("Show names on tiles", owner 2026-12-25): a one-line caption UNDER the card — the resolved name, centred,
     // the card's width, cut with "…", NameH tall at every size. Its slot exists only while the switch is on (a setting
     // change, never per frame), so the tile height is fixed either way and nothing jumps between frames.
@@ -121,11 +121,12 @@ public sealed partial class Plugin
     // in on its own. Both arms are exactly Icon × Icon inside a centring Row (a bare picture in a Column is stretched).
     // The icon fades with the rest through GameTextureElement.Opacity (fw ≥ 2.44; poll-diffed, written only on change) —
     // until 2026-12-29 a Unity-side RawImage scan did it for the layout-editor samples only (Plugin.Placed.Fade.cs, gone).
+    // An inactive kept buff / debuff dims the icon ALONE (KeptIconFade, Plugin.Kept.cs); the card stays bright.
     private HudElement TileIconArea(Func<int> slot, TileGeom g, Func<float>? fade) => new RowElement(new HudElement[]
     {
         new ConditionalElement(P(() => TileIcon(slot()) != null),
             new GameTextureElement(P(() => TileIcon(slot())), g.IconPx, g.IconPx, P(() => _uv[slot()]))
-                { CornerRadius = g.IconRadius, Fill = true, Opacity = fade },
+                { CornerRadius = g.IconRadius, Fill = true, Opacity = () => (fade == null ? 1f : fade()) * KeptIconFade(slot()) },
             new BubbleElement(new RowElement(new HudElement[]
                 {
                     new SpacerElement(0f, g.Icon),
