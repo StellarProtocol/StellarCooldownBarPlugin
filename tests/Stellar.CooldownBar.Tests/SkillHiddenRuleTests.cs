@@ -31,14 +31,20 @@ public class SkillHiddenRuleTests
     public void Named_rows_with_an_icon_are_normal()
         => Assert.False(EffectText.IsSkillRowHidden("Thunder Strike", "ui/textures/skill/skill_1001"));
 
-    // Side effect on the shared mapping: 2701 now joins the "listed" set, so the hidden row 270101 (in the table, no icon)
-    // maps to 2701 via id/100 instead of to itself. 2501-2712 themselves map to themselves either way.
+    // The mapping's "listed" set keeps the pre-exemption rule (owner 2026-12-29): a transformation skill is NOT in it,
+    // so the hidden row 270101 (filler name, no icon) is never pulled onto 2701 through the id / 100 step.
     [Fact]
-    public void Listing_2701_pulls_270101_onto_it()
+    public void Transformation_skills_stay_out_of_the_mapping_set()
     {
+        const string rimuruAtk = "ui/textures/skill_ip008x01/ip008x01_skill_atk";
+        Assert.False(EffectText.IsSkillRowNamed("", rimuruAtk));   // 2701: shown, but not "named"
+        Assert.False(EffectText.IsSkillRowHidden("", rimuruAtk));
+        Assert.True(EffectText.IsSkillRowNamed("Thunder Strike", "ui/textures/skill/skill_1001"));
+
+        var listed = new HashSet<int>();   // Named: neither 2701 nor 270101
         var all = new HashSet<int> { 2701, 270101 };
-        Assert.Equal(270101, SelectionNormalizer.MapSkill(270101, new HashSet<int>(), all));
-        Assert.Equal(2701, SelectionNormalizer.MapSkill(270101, new HashSet<int> { 2701 }, all));
-        Assert.Equal(2701, SelectionNormalizer.MapSkill(2701, new HashSet<int> { 2701 }, all));
+        Assert.Equal(270101, SelectionNormalizer.MapSkill(270101, listed, all));   // stays itself, separate from 2701
+        Assert.Equal(2701, SelectionNormalizer.MapSkill(2701, listed, all));
+        Assert.Equal(2701, SelectionNormalizer.MapSkill(270199, listed, all));     // a non-row sub-id still lands on its base
     }
 }

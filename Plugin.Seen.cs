@@ -212,7 +212,8 @@ public sealed partial class Plugin
 
     // A skill is "hidden" (Show hidden items filters it from Show all) when its SkillTable row has no name or no icon.
     // Before the table loads nothing counts as hidden (the old bar had no such filter for cooldowns).
-    private bool SkillHidden(int baseId) => _stBaseLoaded && !_stListSet.Contains(baseId);
+    // Transformation skills (EffectText.IsSkillRowHidden) count as shown though they are not in the mapping's Named set.
+    private bool SkillHidden(int baseId) => _stBaseLoaded && !_stShownSet.Contains(baseId);
 
     // Classify a debuff entry as an imagine lockout (live source skill, BuffTable.SkillId, then the curated lockout
     // map) — the same decision CombatMeter's ResolveDebuffIcon makes. See DebuffAttribution.

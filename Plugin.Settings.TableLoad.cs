@@ -44,6 +44,7 @@ public sealed partial class Plugin
         _stDescs = j.Descs.ToArray();
         _stHidden = j.Hidden.ToArray(); _stCount = _stIds.Length;
         _stListSet = j.Named;
+        _stShownSet = j.Shown;
         _stAllSet  = j.All;
         _baseSkillMemo.Clear();   // memoised mappings were made against the previous table
         _stBaseLoaded = _stCount > 0;
@@ -197,10 +198,13 @@ public sealed partial class Plugin
         public readonly List<string> Descs = new();
         public readonly List<bool> Hidden = new();
         public readonly HashSet<int> All = new();
-        // Named rows (name AND icon, or a transformation skill — EffectText.IsSkillRowHidden): the "listed" set of
-        // SelectionNormalizer.MapSkill — the mapping keeps its pre-2.5.0 (Hidden effects off) answer, so a 392301
-        // cooldown still lands on 3923 now that hidden rows are listed too.
+        // Named rows (name AND icon — EffectText.IsSkillRowNamed): the "listed" set of SelectionNormalizer.MapSkill — the
+        // mapping keeps its pre-2.5.0 (Hidden effects off) answer, so a 392301 cooldown still lands on 3923 now that
+        // hidden rows are listed too. Deliberately WITHOUT the transformation-skill exemption (owner 2026-12-29): listing
+        // 2701 there would pull the unrelated hidden row 270101 onto it through the id / 100 step.
         public readonly HashSet<int> Named = new();
+        // Not-hidden rows (EffectText.IsSkillRowHidden = Named + the 24 transformation skills): the bar's Show-hidden test.
+        public readonly HashSet<int> Shown = new();
         private PropertyInfo? _piId, _piName, _piIcon, _piDesc;
         private bool _bound;
 
@@ -223,7 +227,8 @@ public sealed partial class Plugin
             string name = (string?)(_piName?.GetValue(row)) ?? "";
             string icon = (string?)(_piIcon?.GetValue(row)) ?? "";
             bool hidden = EffectText.IsSkillRowHidden(name, icon);   // + transformation skills count as normal
-            if (!hidden) Named.Add(id);
+            if (!hidden) Shown.Add(id);
+            if (EffectText.IsSkillRowNamed(name, icon)) Named.Add(id);   // mapping set: the rule before the exemption
             // `hidden` stays decided by the RAW name/icon; only the label changes: an unnamed skill shows its English
             // design name (EffectText.ResolveSkillLabel), else "Skill <id>". The raw name is kept for the re-label on
             // IGameText.Ready (Plugin.cs OnGameTextReady → RelabelSkills).

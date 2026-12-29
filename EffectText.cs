@@ -106,14 +106,19 @@ internal static class EffectText
 
     /// <summary>A SkillTable row is "hidden" (internal) when it has no name or no icon — except a transformation skill
     /// (icon under <see cref="TransformSkillIconPrefix"/>), which is normal despite its unnamed filler. Decided on the RAW
-    /// game Name / Icon; the one rule behind the list's "hidden" tag, the bar's Show-hidden filter and the normalizer's
-    /// "listed" set (Plugin.Settings.TableLoad.cs SkillTableLoad.Named).</summary>
+    /// game Name / Icon; the rule behind the list's "hidden" tag and the bar's Show-hidden filter (SkillTableLoad.Shown).
+    /// NOT the skill-id mapping's "listed" set — that keeps <see cref="IsSkillRowNamed"/>.</summary>
     internal static bool IsSkillRowHidden(string? gameName, string? icon)
     {
         if (string.IsNullOrEmpty(icon)) return true;
         if (icon!.StartsWith(TransformSkillIconPrefix, StringComparison.Ordinal)) return false;
         return string.IsNullOrEmpty(gameName);
     }
+
+    /// <summary>The pre-exemption rule (name AND icon): SelectionNormalizer.MapSkill's "listed" set, so the id / 100 step
+    /// never lands a hidden id (e.g. 270101) on a transformation skill (2701) — owner 2026-12-29.</summary>
+    internal static bool IsSkillRowNamed(string? gameName, string? icon)
+        => !string.IsNullOrEmpty(gameName) && !string.IsNullOrEmpty(icon);
 
     // Skill label for every surface (picker list + search, Floating row / item window header via the picker names, the
     // bar's icon-less badge, the tooltip). Same chain as ResolveLabel minus the overrides: a REAL game name wins, else

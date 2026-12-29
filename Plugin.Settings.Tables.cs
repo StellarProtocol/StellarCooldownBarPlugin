@@ -23,8 +23,9 @@ public sealed partial class Plugin
     private bool     _stBaseLoaded;
     private bool     _skillTabDirty;                      // a fresh load: re-filter + re-sync once (AfterSkillLoad)
     // Id sets for SelectionNormalizer.MapSkill (the bar's resolution + the stale-id conversion): the NAMED rows (the
-    // pre-2.5.0 "listed" set, also the bar's "is this skill hidden" test) and every SkillTable row. Replaced per load.
+    // pre-2.5.0 "listed" set) and every SkillTable row. Replaced per load.
     private HashSet<int> _stListSet = new();
+    private HashSet<int> _stShownSet = new();   // not-hidden rows incl. transformation skills (SkillHidden)
     private HashSet<int> _stAllSet  = new();
     private int[]    _stFiltIds   = Array.Empty<int>();
     private string[] _stFiltNames = Array.Empty<string>();
