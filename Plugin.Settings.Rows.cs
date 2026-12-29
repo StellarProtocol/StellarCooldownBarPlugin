@@ -8,7 +8,7 @@ namespace Stellar.CooldownBar;
 /// Always-show rows, house style (approved 2026-12-25). ONE scroll-windowed list serves the active kind: every slot reads
 /// that kind's filtered arrays (Plugin.Settings.Tables.cs) at its offset + slot. A row is a filled 26 px tile in a 28 px
 /// slot (ListSlot):
-///   [16 px tick box] [game icon 20] [name …] [muted "hidden" tag?] [muted ID, 58 px] [where-chip] [gear]
+///   [16 px tick box] [game icon 20] [name …] [muted "hidden" tag?] [where-chip, picked only] [muted ID, 84 px] [gear]
 /// The row toggles "Always show" (skills: the id; debuffs / buffs: every member id of the name group); a new pick shows
 /// on the Bar, an untick forgets the item's settings. The ICON alone opens the item's tooltip; the where-chip and the gear
 /// open the Item window (Plugin.Settings.Where.cs / Plugin.Item*.cs). Picked = the kind colour's wash + a kind-coloured
@@ -21,7 +21,9 @@ public sealed partial class Plugin
     private const float SelCheckBoxSize = 16f;
     private const float SelIconSize     = 20f;
     private const float HiddenTagW      = 46f;   // "hidden" regular 11 (id "tersembunyi" ≈ 58 → "…")
-    private const float IdColW          = 58f;   // "55226 +1" regular 11 ≈ 46; 7-digit ids ("2110049") ≈ 44
+    // Longest label in the 4.7 tables: a 7-digit buff group with 3-digit extra members — "2033011 +209" (Potion,
+    // 210 rows) / "2032011 +159" (Cuisine) — regular 11 ≈ 73; "55226 +1" ≈ 46. Skills top out at 7 digits, no suffix.
+    private const float IdColW          = 84f;
 
     // Bumped on every selection / filter / load change: invalidates the slot caches and the ticked counts.
     private int _selVersion;
@@ -157,15 +159,17 @@ public sealed partial class Plugin
             new ConditionalElement(() => SlotHidden(slot), new CellElement(new TextElement(() => _loc.T("cd.sel.hidden"),
                 Color: () => MutedText(), Align: TextAlign.Right, NoWrap: true, FontSize: 11)
                 { RichEmoji = true, Ellipsize = true }, Width: HiddenTagW)) { Prebuild = true },
-            // ID column (approved 2026-12-29): fixed 58 px, muted regular 11 (TMP face via RichEmoji, like the chip),
-            // right-aligned against the where-chip on EVERY row, so the column lines up picked or not. "55226 +1" for a
-            // name group (representative id + the other members).
+            // Where-chip: a tick shows the chip at once, an untick drops it (no "Added" / "Removed" flash — owner
+            // 2026-12-25: the chip itself is the feedback). A no-else Conditional (owner 2026-12-29): an unpicked row
+            // gives the empty chip space to the name. Everything right of it is fixed-width, so the ID column keeps
+            // its x either way; a pick only ellipsizes the name shorter.
+            new ConditionalElement(() => SlotWhere(slot) != WhereChip.None,
+                new CellElement(WhereChipCell(slot), Width: WhereChipW)) { Prebuild = true },   // Plugin.Settings.Where.cs
+            // ID column (approved 2026-12-29; after the chip since the owner's follow-up): fixed IdColW, muted regular
+            // 11 (TMP face via RichEmoji, like the chip), right-aligned against the gear on EVERY row, so the IDs line
+            // up picked or not. "55226 +1" for a name group (representative id + the other members).
             new CellElement(new TextElement(() => SlotIdText(slot), Color: () => MutedText(), Align: TextAlign.Right,
                 NoWrap: true, FontSize: 11) { RichEmoji = true, Ellipsize = true }, Width: IdColW),
-            // Where-chip column: a tick shows the chip at once, an untick drops it (no "Added" / "Removed" flash —
-            // owner 2026-12-25: the chip itself is the feedback). Fixed cell, so the chip coming and going never moves
-            // the name.
-            new CellElement(WhereChipCell(slot), Width: WhereChipW),   // Plugin.Settings.Where.cs
             GearButtonSmall(slot),
             new SpacerElement(2f, 1f),               // right inset
         }, Gap: 6f),
