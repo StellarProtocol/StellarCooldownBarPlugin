@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Stellar.Abstractions.Services;
 
@@ -96,6 +97,23 @@ internal static class EffectText
     private const string SkillFillerCn = "\u573a\u5730\u6807\u8bb001";   // 场地标记01
 
     private static bool IsSkillPlaceholder(string? s) => s == SkillFillerCn || IsPlaceholderName(s);
+
+    // Transformation-Imagine skills (Lucy ip004x02 2501-2506, Natsu ip004x01 2601-2606, Rimuru ip008x01 2701-2712) carry
+    // the unnamed filler as their game Name but are real, player-cast skills with their own icon folder
+    // ui/textures/skill_ip<NNN>x<NN>/. Owner 2026-12-29: they count as normal, not "hidden". In the 4.7 SkillTable this
+    // prefix matches exactly those 24 rows, all filler-named.
+    private const string TransformSkillIconPrefix = "ui/textures/skill_ip";
+
+    /// <summary>A SkillTable row is "hidden" (internal) when it has no name or no icon — except a transformation skill
+    /// (icon under <see cref="TransformSkillIconPrefix"/>), which is normal despite its unnamed filler. Decided on the RAW
+    /// game Name / Icon; the one rule behind the list's "hidden" tag, the bar's Show-hidden filter and the normalizer's
+    /// "listed" set (Plugin.Settings.TableLoad.cs SkillTableLoad.Named).</summary>
+    internal static bool IsSkillRowHidden(string? gameName, string? icon)
+    {
+        if (string.IsNullOrEmpty(icon)) return true;
+        if (icon!.StartsWith(TransformSkillIconPrefix, StringComparison.Ordinal)) return false;
+        return string.IsNullOrEmpty(gameName);
+    }
 
     // Skill label for every surface (picker list + search, Floating row / item window header via the picker names, the
     // bar's icon-less badge, the tooltip). Same chain as ResolveLabel minus the overrides: a REAL game name wins, else

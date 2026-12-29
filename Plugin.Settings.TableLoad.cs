@@ -197,8 +197,9 @@ public sealed partial class Plugin
         public readonly List<string> Descs = new();
         public readonly List<bool> Hidden = new();
         public readonly HashSet<int> All = new();
-        // Named rows (name AND icon): the "listed" set of SelectionNormalizer.MapSkill — the mapping keeps its pre-2.5.0
-        // (Hidden effects off) answer, so a 392301 cooldown still lands on 3923 now that hidden rows are listed too.
+        // Named rows (name AND icon, or a transformation skill — EffectText.IsSkillRowHidden): the "listed" set of
+        // SelectionNormalizer.MapSkill — the mapping keeps its pre-2.5.0 (Hidden effects off) answer, so a 392301
+        // cooldown still lands on 3923 now that hidden rows are listed too.
         public readonly HashSet<int> Named = new();
         private PropertyInfo? _piId, _piName, _piIcon, _piDesc;
         private bool _bound;
@@ -221,7 +222,7 @@ public sealed partial class Plugin
             All.Add(id);   // every row (SelectionNormalizer.MapSkill)
             string name = (string?)(_piName?.GetValue(row)) ?? "";
             string icon = (string?)(_piIcon?.GetValue(row)) ?? "";
-            bool hidden = string.IsNullOrEmpty(name) || string.IsNullOrEmpty(icon);
+            bool hidden = EffectText.IsSkillRowHidden(name, icon);   // + transformation skills count as normal
             if (!hidden) Named.Add(id);
             // `hidden` stays decided by the RAW name/icon; only the label changes: an unnamed skill shows its English
             // design name (EffectText.ResolveSkillLabel), else "Skill <id>". The raw name is kept for the re-label on
