@@ -64,8 +64,9 @@ public sealed partial class Plugin
     // The bar's tile (100 %, shadowed seconds). Its outer size is TileW × TileH (Plugin.Seen.cs).
     private static readonly TileGeom BarGeom = new(1f, shadow: true);
 
-    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade` (Floating edit-mode samples): an alpha
-    // multiplier on every fill / ring / text colour; null = solid (the bar: one null check per colour poll).
+    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade`: an alpha multiplier on every fill / ring /
+    // text colour and the icon — Floating edit-mode samples and inactive kept buffs / debuffs (Plugin.Kept.cs KeptFade);
+    // null = solid.
     // `showName` ("Show names on tiles", owner 2026-12-25): a one-line caption UNDER the card — the resolved name, centred,
     // the card's width, cut with "…", NameH tall at every size. Its slot exists only while the switch is on (a setting
     // change, never per frame), so the tile height is fixed either way and nothing jumps between frames.
@@ -118,12 +119,13 @@ public sealed partial class Plugin
     // The icon, or (icon-less: no texture after the resolver's whole fallback chain) the 2-letter badge in a Tile box.
     // TileIcon(i) is the cached resolver (Plugin.Bar.Cache.cs) and keeps retrying a miss, so a late-loading icon swaps
     // in on its own. Both arms are exactly Icon × Icon inside a centring Row (a bare picture in a Column is stretched).
-    // (GameTextureElement has no tint: a faded sample's icon is dimmed on the Unity side, Plugin.Placed.Fade.cs.)
+    // The icon fades with the rest through GameTextureElement.Opacity (fw ≥ 2.44; poll-diffed, written only on change) —
+    // until 2026-12-29 a Unity-side RawImage scan did it for the layout-editor samples only (Plugin.Placed.Fade.cs, gone).
     private HudElement TileIconArea(Func<int> slot, TileGeom g, Func<float>? fade) => new RowElement(new HudElement[]
     {
         new ConditionalElement(P(() => TileIcon(slot()) != null),
             new GameTextureElement(P(() => TileIcon(slot())), g.IconPx, g.IconPx, P(() => _uv[slot()]))
-                { CornerRadius = g.IconRadius, Fill = true },
+                { CornerRadius = g.IconRadius, Fill = true, Opacity = fade },
             new BubbleElement(new RowElement(new HudElement[]
                 {
                     new SpacerElement(0f, g.Icon),
@@ -177,10 +179,12 @@ public sealed partial class Plugin
     // The number in the gold chip, 0 = no chip. Skill cooldowns: the Imagine's pending charges (TrackedTile.ChargeCount
     // is set only for multi-charge skills), shown from 1. Buffs / debuffs: the stack count, shown from 2 — every
     // effect has a layer count of at least 1, so "1" on every buff would be noise (the old tile also hid a lone stack).
+    // A kept (inactive) placeholder has no count: a ready Imagine's charges aren't read off cooldown (Plugin.Kept.cs).
     private int TileChipCount(int idx)
     {
         if (!SlotValid(idx)) return 0;
         var t = _tiles[idx];
+        if (t.Kept) return 0;
         int n = t.ChargeCount;
         return t.Kind == TileKind.Cooldown ? (n > 0 ? n : 0) : (n > 1 ? n : 0);
     }

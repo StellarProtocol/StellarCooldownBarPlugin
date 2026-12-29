@@ -119,6 +119,7 @@ public sealed partial class Plugin
         int nb = 0, nf = 0;
         long now = Environment.TickCount64;   // the bar's one clock (TrackedTile.SampleTick, BuffTrackEntry.SnapTick)
         _cdGen++;                             // Plugin.Smooth.cs — stamps live cooldown state; the rest is pruned below
+        BeginKeptPass();                      // Plugin.Kept.cs — which "Keep showing" rows are live this refresh
         var sel = _selection;
         var showAll = _prof.ShowAll;
         var showHidden = _prof.ShowHidden;
@@ -138,6 +139,7 @@ public sealed partial class Plugin
             bool isImagine = entry.MaxCharges > 1;
             Put(where, new TrackedTile(TileKind.Cooldown, baseId, isImagine, baseId,
                 disp, now, entry.TotalSec, rate, isImagine ? entry.PendingCharges : 0, false), ref nb, ref nf);
+            if (picked) MarkKeptSeen(TileKind.Cooldown, baseId);
         }
         PruneCdSmooth();
 
@@ -166,6 +168,7 @@ public sealed partial class Plugin
             Put(where, new TrackedTile(TileKind.Debuff, entry.BuffBaseId, cls.IsImagine,
                 DebuffAttribution.TileIconSkill(cls, entry.SkillId),
                 BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false), ref nb, ref nf);
+            if (picked) MarkKeptSeen(TileKind.Debuff, entry.BuffBaseId);
         }
 
         foreach (var entry in BuffTrackPatch.ActiveBuffs.Values)
@@ -181,10 +184,12 @@ public sealed partial class Plugin
 
             Put(where, new TrackedTile(TileKind.Buff, id, false, entry.SkillId,
                 BuffSample(entry), entry.SnapTick, entry.Duration / 1000f, 1f, entry.Layer, false), ref nb, ref nf);
+            if (picked) MarkKeptSeen(TileKind.Buff, id);
         }
+        AppendKeptTiles(ref nb, ref nf);      // Plugin.Kept.cs — placeholders for inactive "Keep showing" rows
 
         UpdateArrivalOrder(nb);
-        _tileComparer ??= new TileComparer(_arrivalOrder);
+        _tileComparer ??= new TileComparer(this);
         if (nb > 1) Array.Sort(_tiles, 0, nb, _tileComparer);
         if (nf > 0) Array.Copy(_floatBuf, 0, _tiles, nb, nf);
         _liveCount = nb + nf;
@@ -192,7 +197,7 @@ public sealed partial class Plugin
 
         _tilesPerRow    = ComputeTilesPerRow();
         _rowsVisible    = ComputeRowsVisible();
-        _totalTileCount = nb;
+        _totalTileCount = nb;                 // kept placeholders included (they are drawn); the caption subtracts them
         // Overflow: the last visible slot gives way to the round "+N" chip, so the chip always sits inside the panel
         // (a full last row + the chip would run past the right edge).
         int cap = _tilesPerRow * _rowsVisible;
@@ -257,14 +262,18 @@ public sealed partial class Plugin
         return b > 0 && combat.GetSkill(b) is { Name.Length: > 0 } ? b : 0;
     }
 
+    // "Keep showing" rows first, pinned in list order (Plugin.Kept.cs KeptRank — so a kept tile never moves when it
+    // starts or ends), then everything else in arrival order.
     private sealed class TileComparer : IComparer<TrackedTile>
     {
-        private readonly Dictionary<(TileKind, int), int> _order;
-        internal TileComparer(Dictionary<(TileKind, int), int> order) => _order = order;
+        private readonly Plugin _p;
+        internal TileComparer(Plugin p) => _p = p;
         public int Compare(TrackedTile a, TrackedTile b)
         {
-            _order.TryGetValue((a.Kind, a.Id), out int oa);
-            _order.TryGetValue((b.Kind, b.Id), out int ob);
+            int ra = _p.KeptRank(a), rb = _p.KeptRank(b);
+            if (ra != rb) return ra.CompareTo(rb);
+            _p._arrivalOrder.TryGetValue((a.Kind, a.Id), out int oa);
+            _p._arrivalOrder.TryGetValue((b.Kind, b.Id), out int ob);
             return oa.CompareTo(ob);
         }
     }

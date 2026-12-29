@@ -65,6 +65,7 @@ public sealed partial class Plugin
         ApplyReadMode();
         _normDone = false;                              // convert stale ids of this profile too (Plugin.Normalize.cs)
         _placedSyncVer = -1;
+        ClearKept();                                    // Plugin.Kept.cs — the old profile's kept rows; re-synced below
         OnTrackedChanged();                             // Bar presence + Floating set
         CloseItemWindow();                              // it edited a row of the old profile
         if (_stBaseLoaded) ApplySkillTabFilter(_stFilter);

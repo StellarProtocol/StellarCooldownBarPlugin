@@ -56,7 +56,8 @@ public sealed partial class Plugin
             int c = i;
             cells[i] = new ConditionalElement(
                 P(() => c < _tilesPerRow && r * _tilesPerRow + c < _tileCount),
-                BuildTile(() => r * _tilesPerRow + c, BarGeom, null, () => _prof.ShowTileNames));   // Plugin.Bar.Tile.cs
+                BuildTile(() => r * _tilesPerRow + c, BarGeom, () => KeptFade(r * _tilesPerRow + c),   // Plugin.Bar.Tile.cs
+                    () => _prof.ShowTileNames));   // fade: an inactive kept buff / debuff (Plugin.Kept.cs)
         }
         cells[MaxTilesPerRow] = new ConditionalElement(
             P(() => _rowsVisible == r + 1 && _totalTileCount > _tileCount),
@@ -81,7 +82,8 @@ public sealed partial class Plugin
     }, Gap: 6f);
 
     private readonly FmtCache _activeFmt = new();
-    private string ActiveCaption() => _activeFmt.Get(_loc.T("cd.bar.active"), _totalTileCount);
+    // Kept placeholders are drawn but not active: they don't count.
+    private string ActiveCaption() => _activeFmt.Get(_loc.T("cd.bar.active"), _totalTileCount - _keptOnBar);
 
     // Round 28 × 28 icon-only gear: clear at rest, a soft MenuText @10 % wash on hover (a round Bubble around a Bare
     // selectable — the default square wash must never show on a round control). Toggles the Settings window. The

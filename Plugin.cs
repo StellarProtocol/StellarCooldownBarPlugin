@@ -185,7 +185,7 @@ public sealed partial class Plugin : IStellarPlugin
             }
         }
         TickEagerTables();        // Plugin.Normalize.cs — table load + stale-id conversion, until done
-        TickPlaced();             // Plugin.Placed.cs — Bar presence + Floating sync on a selection change, edit-mode icon fade
+        TickPlaced();             // Plugin.Placed.cs — Bar presence + Floating / kept sync on a selection change
         BgSaveTick();             // Plugin.Profile.cs — debounced config write after an opacity-slider drag
         TickTooltipPlace();       // Plugin.Tooltip.cs — re-assert cursor rect after destroy-on-hide remount
         TickSettingsUi();         // Plugin.Settings.Open.cs — help re-anchor, open centring, item window centring

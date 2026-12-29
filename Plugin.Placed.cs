@@ -49,10 +49,6 @@ public sealed partial class Plugin
         public int      GridPct;
         public long     GridCheckAt;
         public int      RowLimitPct;              // Bar row: the size its window's height limits were set for
-        // Edit-mode icon fade (Plugin.Placed.Fade.cs).
-        public UnityEngine.RectTransform? Root;
-        public bool     FadeApplied;
-        public long     FadeScanAt;
     }
 
     private bool _placedLive;                   // last OnUpdate's PlacedLive()
@@ -110,14 +106,14 @@ public sealed partial class Plugin
         for (int s = 0; s < MaxPlaced; s++) if (_placed[s] is { } p) p.TileIdx = -1;
     }
 
-    // OnUpdate. The sync is an int compare unless the selection moved; the fade is idle outside the layout editor.
+    // OnUpdate. The syncs are int compares unless the selection moved.
     private void TickPlaced()
     {
         TickBarPresence();
         if (_placedSyncVer != _trackVer && _stBaseLoaded && _buffTabLoaded) SyncPlaced();
+        if (_keptSyncVer != _trackVer && _stBaseLoaded && _buffTabLoaded) SyncKept();   // Plugin.Kept.cs
         if (_placedCount == 0 && !_placedPumpDue) return;
         PumpPlacedWindows();
-        TickPlacedFade();   // Plugin.Placed.Fade.cs
     }
 
     // ── sync ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -257,8 +253,7 @@ public sealed partial class Plugin
         var p = _placed[slot];
         if (p == null) return;
         p.Win?.Remove();
-        if (p.FadeApplied) _fadeApplied--;
-        p.Win = null; p.Root = null;
+        p.Win = null;
         _placed[slot] = null;
         _placedCount--;
         _secStr[MaxTiles + slot] = null!;   // the next effect in this slot re-formats its sample label
@@ -322,23 +317,25 @@ public sealed partial class Plugin
         }
     }
 
-    // Any picked id on the Bar? Also sets _anyFloatingPick. Absent item settings = Bar. Selection-change path only.
+    // Any picked id on the Bar? Also sets _anyFloatingPick / _anyKeptPick. Absent item settings = Bar. Selection-change path only.
     private bool ScanPicks()
     {
         var sel = _selection;
-        bool bar = false, flt = false;
+        bool bar = false, flt = false, keep = false;
         void Look(TileKind k, IReadOnlyCollection<int> ids)
         {
             foreach (int id in ids)
             {
-                var on = sel.Item(k, id).ShowOn;
-                if (on == ShowOn.Bar) bar = true; else if (on == ShowOn.Floating) flt = true;
+                var c = sel.Item(k, id);
+                if (c.ShowOn == ShowOn.Bar) bar = true; else if (c.ShowOn == ShowOn.Floating) flt = true;
+                keep |= c.KeepsShown;
             }
         }
         Look(TileKind.Cooldown, sel.SkillIds);
         Look(TileKind.Debuff, sel.DebuffIds);
         Look(TileKind.Buff, sel.BuffIds);
         _anyFloatingPick = flt;
+        _anyKeptPick = keep;     // Plugin.Kept.cs
         return bar;
     }
 }

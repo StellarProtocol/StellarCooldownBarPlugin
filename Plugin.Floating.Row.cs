@@ -6,7 +6,8 @@ namespace Stellar.CooldownBar;
 
 // Floating style "Bar row" (approved 2026-12-25, option A "icon inside the bar"; look = TargetLens "Target Effects" row,
 // Plugin.BuffListWindow.cs / Plugin.Crest.cs on its origin/main). One Borderless window per effect (like a Tile), moved
-// independently in the layout editor; hidden while the effect is inactive; a faded sample in the layout editor.
+// independently in the layout editor; hidden while the effect is inactive (unless "Keep showing": an empty bar, a skill
+// reads "Ready", a buff / debuff is faded — Plugin.Kept.cs); a faded sample in the layout editor.
 //   LayerStack (fw ≥ 2.34 for the rounded gradient bar):
 //     base    = the time bar (Modern BarElement, rounded, vertical gradient + gloss on a dark track; fill = the REMAINING
 //               fraction — a skill drains its remaining cooldown too); its own label = the name, bold + outlined,
@@ -115,7 +116,7 @@ public sealed partial class Plugin
     private HudElement BuildRowRoot(PlacedEffect p)
     {
         Func<int> slot = () => PlacedSlot(p);
-        Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;
+        Func<float> fade = () => PlacedSample(p) ? SampleFade : KeptFade(PlacedSlot(p));   // + an inactive kept buff / debuff
         var grad = p.Kind == TileKind.Debuff ? GradRowDebuff : p.Kind == TileKind.Buff ? GradRowBuff : GradRowSkill;
         HudElement Variant(int i) => BuildRow(p, slot, RowGeoms[i], grad, fade);
         Func<int> size = () => EffectiveSize(p);
@@ -151,7 +152,7 @@ public sealed partial class Plugin
         {
             new SpacerElement(g.Pad, g.BarH),
             new LayerStackElement(
-                new GameTextureElement(P(() => RowIcon(slot(), g.Icon)), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true },
+                new GameTextureElement(P(() => RowIcon(slot(), g.Icon)), g.Icon, g.Icon, P(() => _uv[slot()])) { CornerRadius = g.IconRadius, Fill = true, Opacity = fade },
                 new StackLayer(new BubbleElement(new SpacerElement())
                 {
                     FillColor = Clear, CornerRadius = g.IconRadius, PaddingX = 0f, PaddingY = 0f,
@@ -162,11 +163,12 @@ public sealed partial class Plugin
         return new LayerStackElement(bar, new StackLayer(time), new StackLayer(icon));
     }
 
-    // Remaining fraction (1 = just applied / full cooldown left, 0 = expiring); permanent → full.
+    // Remaining fraction (1 = just applied / full cooldown left, 0 = expiring); permanent → full; kept (inactive) → empty.
     private float RowFill(int idx)
     {
         if (!SlotValid(idx)) return 0f;
         var t = _tiles[idx];
+        if (t.Kept) return 0f;
         if (t.Permanent) return 1f;
         float f = t.RemainAt(Environment.TickCount64) / Math.Max(0.001f, t.TotalSec);
         return f < 0f ? 0f : f > 1f ? 1f : f;
