@@ -11,6 +11,8 @@ namespace Stellar.CooldownBar;
 ///            "Show all &lt;type&gt;" is on)
 ///            caution "Floating is full (50 / 50). Set another item to Bar first." while 50 Floating windows exist and
 ///            none is this row's — [Floating] is then RECESSED (2026-12-25; its two-line slot is always reserved)
+///   WHEN NOT ACTIVE (2026-12-29; RECESSED while Show on = Never): [Hide] [Keep showing] … [?] + the muted note
+///            "Skills: off cooldown. Buffs / debuffs: not on you." (Keep showing = the tile stays while inactive)
 ///   FLOATING (enabled only when Show on = Floating; else every chip RECESSED, rule 22):
 ///            Style [Tile] [Bar row] · Size [Default] [75%] … [200%] (Default = the Floating default size)
 ///            muted note "Width: drag the row's edge in the layout editor." (Bar row only — its line is always reserved)
@@ -24,7 +26,10 @@ public sealed partial class Plugin
     // footer 28 + 3 gaps of 10 = 346.
     // (+10 since the last FLOATING slot is a 28 px row: "Show name" for a Tile, the width note for a Bar row.)
     // (+36 since the SHOW ON panel reserves the two-line "Floating is full" warning slot: 30 + its 6 px gap.)
-    private const float ItemWindowH  = 396f;
+    // (+110 since WHEN NOT ACTIVE, 2026-12-29: padding 16 + caption 18 + chips 24 + the 30 px two-line note + 2 gaps of 6
+    // = 100, + its 10 px gap.)
+    private const float ItemWindowH  = 506f;
+    private const float ItemKeepW    = 128f;   // "Keep showing" bold 13 ≈ 88; fil "Ipakita pa rin" ≈ 92, ja "表示し続ける" ≈ 78
     private const float ItemWarnH    = 30f;    // two 12 px lines (th / fil / id run past one line in 376 px)
     private const float ItemChoiceW  = 96f;    // Bar / Floating / Never (fil "Lumulutang" ≈ 78 bold 13)
     private const float ItemLabelW   = 80f;    // "Style" / "Size" / "Show name"
@@ -65,6 +70,20 @@ public sealed partial class Plugin
             // "Floating is full (50 / 50) …" in the theme's caution colour, only while Floating is full for this row. Its
             // two-line slot is ALWAYS reserved (empty otherwise), so the warning appearing never moves anything.
             new TextElement(ItemFullText, Color: () => CautionOnPanel(), FontSize: 12) { MaxLines = 2, Height = ItemWarnH },
+        }),
+        // WHEN NOT ACTIVE (approved 2026-12-29): [Hide] [Keep showing] … [?], then the muted two-line note slot (always
+        // reserved, so a long translation never moves the panels below). Every chip recessed while Show on = Never.
+        SectionPanel(() => _loc.T("cd.item.secKeep"), () => string.Empty, new HudElement[]
+        {
+            new RowElement(new HudElement[]
+            {
+                ItemKeepChip("cd.item.hide", false, ItemChoiceW),
+                ItemKeepChip("cd.item.keep", true, ItemKeepW),
+                new SpacerElement(0f),   // flexible: the "?" lands on the panel's right edge
+                HelpDot("cd.item.secKeep", "cd.help.keep", "cd.item.title"),
+            }, Gap: 4f),
+            new TextElement(() => _loc.T("cd.item.keepNote"), Color: () => MutedText(), FontSize: 12)
+                { MaxLines = 2, Height = ItemWarnH },
         }),
         SectionPanel(() => _loc.T("cd.item.secFloating"), () => string.Empty, new HudElement[]
         {
@@ -116,6 +135,13 @@ public sealed partial class Plugin
     {
         Func<string> label = () => _loc.T(key);
         return StateChip(label, label, () => ItemIs(on), () => SetItemShowOn(on), ItemChoiceW, enabled);
+    }
+
+    private HudElement ItemKeepChip(string key, bool keep, float width)
+    {
+        Func<string> label = () => _loc.T(key);
+        return StateChip(label, label, () => ItemPicked && ItemNow.Keep == keep, () => SetItemKeep(keep), width,
+            () => ItemKeepEnabled);
     }
 
     // Caution text straight on the panel (the "Floating is full" warning): readable on the Light theme too.

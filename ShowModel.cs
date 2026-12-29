@@ -38,11 +38,14 @@ internal enum Where { None = 0, Bar = 1, Floating = 2 }
 /// <summary>
 /// One picked item's settings. Absent from the selection = <see cref="Default"/> (Bar, Tile, Default size), so only
 /// non-default items are stored. <see cref="Size"/> 0 = Default (= the profile's Floating default size). <see cref="Names"/>
-/// = a Floating Tile's name caption (Default = the DISPLAY switch).
-/// Persisted packed in one int: ShowOn | Style &lt;&lt; 4 | Size &lt;&lt; 8 | Names &lt;&lt; 16 (bits 16+ were always 0 before, so
-/// older saves read as Names = Default).
+/// = a Floating Tile's name caption (Default = the DISPLAY switch). <see cref="Keep"/> = "When not active: Keep showing"
+/// (approved 2026-12-29, <c>_scratch\prototypes\cooldownbar-id-keepshown-APPROVED.md</c>): the tile stays on screen while
+/// the skill is off cooldown / the effect is not on you (false = Hide, the behaviour before).
+/// Persisted packed in one int: ShowOn | Style &lt;&lt; 4 | Size &lt;&lt; 8 | Names &lt;&lt; 16 | Keep &lt;&lt; 20 (the higher bits were
+/// always 0 before, so older saves read as Names = Default, Keep = Hide — no migration).
 /// </summary>
-internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Size, TileNames Names = TileNames.Default)
+internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Size, TileNames Names = TileNames.Default,
+    bool Keep = false)
 {
     public static readonly ItemCfg Default = new(ShowOn.Bar, FloatStyle.Tile, 0);
 
@@ -54,16 +57,21 @@ internal readonly record struct ItemCfg(ShowOn ShowOn, FloatStyle Style, int Siz
 
     public bool IsDefault => this == Default;
 
-    public int Pack() => (int)ShowOn | ((int)Style << 4) | ((Size & 0xFF) << 8) | ((int)Names << 16);
+    public int Pack() => (int)ShowOn | ((int)Style << 4) | ((Size & 0xFF) << 8) | ((int)Names << 16) | (Keep ? 1 << 20 : 0);
+
+    /// <summary>A picked item with these settings keeps its tile while inactive: Keep showing AND shown somewhere (Bar or
+    /// Floating — Never hides it whatever Keep says).</summary>
+    public bool KeepsShown => Keep && ShowOn != ShowOn.Never;
 
     // Unknown values fall back to the defaults, never throw (a hand-edited / future config must not break the bar).
     public static ItemCfg Unpack(int v)
     {
-        int on = v & 0xF, st = (v >> 4) & 0xF, sz = (v >> 8) & 0xFF, nm = (v >> 16) & 0xF;
+        int on = v & 0xF, st = (v >> 4) & 0xF, sz = (v >> 8) & 0xFF, nm = (v >> 16) & 0xF, kp = (v >> 20) & 0xF;
         return new ItemCfg(on <= (int)ShowOn.Never ? (ShowOn)on : ShowOn.Bar,
                            st <= (int)FloatStyle.BarRow ? (FloatStyle)st : FloatStyle.Tile,
                            ValidSize(sz) ? sz : 0,
-                           nm <= (int)TileNames.Off ? (TileNames)nm : TileNames.Default);
+                           nm <= (int)TileNames.Off ? (TileNames)nm : TileNames.Default,
+                           kp == 1);
     }
 }
 

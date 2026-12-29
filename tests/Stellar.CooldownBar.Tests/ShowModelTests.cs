@@ -85,6 +85,39 @@ public class ShowModelTests
         Assert.Equal(new ItemCfg(ShowOn.Bar, FloatStyle.Tile, 0), ItemCfg.Unpack(0xF | (0xF << 4) | (123 << 8)));
     }
 
+    // "When not active: Keep showing" (approved 2026-12-29): bit 20, so every older save reads Keep = false (Hide).
+    [Fact]
+    public void Keep_packs_in_bit_20_and_older_values_read_as_hide()
+    {
+        var c = new ItemCfg(ShowOn.Floating, FloatStyle.BarRow, 150, TileNames.On, Keep: true);
+        Assert.Equal(c, ItemCfg.Unpack(c.Pack()));
+        Assert.Equal(1 << 20, new ItemCfg(ShowOn.Bar, FloatStyle.Tile, 0, Keep: true).Pack());
+        Assert.False(ItemCfg.Unpack(new ItemCfg(ShowOn.Floating, FloatStyle.Tile, 125, TileNames.Off).Pack()).Keep);
+        Assert.False(new ItemCfg(ShowOn.Bar, FloatStyle.Tile, 0, Keep: true).IsDefault);   // so it is stored
+        Assert.False(ItemCfg.Unpack(2 << 20).Keep);   // an unknown future value falls back to Hide
+    }
+
+    [Fact]
+    public void KeepsShown_only_when_shown_somewhere()
+    {
+        Assert.True(new ItemCfg(ShowOn.Bar, FloatStyle.Tile, 0, Keep: true).KeepsShown);
+        Assert.True(new ItemCfg(ShowOn.Floating, FloatStyle.BarRow, 0, Keep: true).KeepsShown);
+        Assert.False(new ItemCfg(ShowOn.Never, FloatStyle.Tile, 0, Keep: true).KeepsShown);
+        Assert.False(ItemCfg.Default.KeepsShown);
+    }
+
+    [Fact]
+    public void Keep_round_trips_through_the_profile()
+    {
+        var p = CooldownBarProfile.NewInstall();
+        p.Selection.SetCooldown(2505, true);
+        p.Selection.SetItem(TileKind.Cooldown, 2505, new ItemCfg(ShowOn.Bar, FloatStyle.Tile, 0, Keep: true));
+        var cfg = new TestConfig();
+        p.Write(cfg, CooldownBarProfile.Prefix(1));
+        Assert.True(CooldownBarProfile.Load(cfg, CooldownBarProfile.Prefix(1)).Selection.Item(TileKind.Cooldown, 2505).Keep);
+        Assert.True(p.Clone().Selection.Item(TileKind.Cooldown, 2505).Keep);   // "New → Copy of …"
+    }
+
     [Fact]
     public void Unticking_forgets_the_item_settings()
     {
