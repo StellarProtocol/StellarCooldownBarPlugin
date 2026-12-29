@@ -26,13 +26,13 @@ public sealed partial class Plugin
     //   New    : fil "Bago" 31                → 38      Rename: id "Ganti nama" 70 (ko 57, th 54) → 78
     //   Delete : fil "Burahin" 48             → 54      Save  : id "Simpan" 46                    → 52
     //   Cancel : fil "Kanselahin" 66 (ja 51)  → 74
-    // The picker takes what is left: 376 − (38 + 78 + 54 + 3 × 24 pill padding) − 3 × 6 gaps = 116.
+    // The picker takes what is left: 420 − (38 + 78 + 54 + 3 × 24 pill padding) − 3 × 6 gaps = 160 (116 at the 396 px column).
     private const float ProfNewLabelW    = 38f;
     private const float ProfRenameLabelW = 78f;
     private const float ProfDeleteLabelW = 54f;
     private const float ProfSaveLabelW   = 52f;
     private const float ProfCancelLabelW = 74f;
-    // The name field = the row minus Save + Cancel and the two 6 px gaps (190).
+    // The name field = the row minus Save + Cancel and the two 6 px gaps (234).
     private const float ProfFieldW = PanelInnerW - (ProfSaveLabelW + 2f * PillPadX) - (ProfCancelLabelW + 2f * PillPadX) - 2f * 6f;
     private const float StartCopyW     = 190f;
     private const float StartFreshW    = 90f;

@@ -39,6 +39,55 @@ public class ListFilterTests
         Assert.Equal(new[] { 2, 3 }, Run("hidden", showHidden: true));
     }
 
+    // ── id search (approved 2026-12-29): an all-digit query also matches ids by PREFIX; groups match on any member ──
+    private static readonly int[]    SkIds   = { 2501, 2505, 250, 1250, 25 };
+    private static readonly string[] SkNames = { "Basic Attack I (Lucy)", "Celestial Guardian (Lucy)", "Short", "Other", "Tiny" };
+
+    private static int[] RunIds(string q, int[] ids, string[] names, int[][]? members = null)
+    {
+        var none = new bool[ids.Length];
+        Plugin.SettingsFilter(q, ids, names, new string[ids.Length], members, none, ids.Length, _ => false, true,
+            out var outIds, out _, out _, out _, out _, out _);
+        return outIds;
+    }
+
+    [Fact]
+    public void IdQuery_MatchesIdPrefix()
+    {
+        Assert.Equal(new[] { 2501, 2505, 250 }, RunIds("250", SkIds, SkNames));   // not 1250 (contains, not prefix), not 25
+        Assert.Equal(new[] { 2505 }, RunIds("2505", SkIds, SkNames));
+        Assert.Empty(RunIds("25051", SkIds, SkNames));                            // longer than every id
+        Assert.Equal(new[] { 2501, 2505, 250, 25 }, RunIds(" 25 ", SkIds, SkNames));   // trimmed like the name search
+    }
+
+    [Fact]
+    public void IdQuery_LeadingZeroOrOverlongNeverMatchesAnId()
+    {
+        Assert.Empty(RunIds("0250", SkIds, SkNames));
+        Assert.Empty(RunIds("25012345678901", SkIds, SkNames));
+    }
+
+    [Fact]
+    public void IdQuery_GroupMatchesOnAnyMember()
+    {
+        int[] reps = { 55226, 2110 };
+        string[] names = { "Physical Immunity", "Abundance" };
+        var members = new[] { new[] { 55226, 55227 }, new[] { 2110, 552, 2112 } };
+        Assert.Equal(new[] { 55226 }, RunIds("55227", reps, names, members));       // a non-representative member
+        Assert.Equal(new[] { 55226, 2110 }, RunIds("552", reps, names, members));   // 2110's member 552
+        Assert.Empty(RunIds("2111", reps, names, members));
+    }
+
+    [Fact]
+    public void MixedQuery_IsNameOnly_AndDigitsStillMatchNames()
+    {
+        string[] names = { "Lucy 250 combo", "Plain", "Other" };
+        int[] ids = { 1, 2500, 3 };
+        Assert.Empty(RunIds("Lucy 2500", ids, names));                         // not all digits → no id match
+        Assert.Equal(new[] { 1 }, RunIds("lucy 250", ids, names));             // name contains, case-insensitive
+        Assert.Equal(new[] { 1, 2500 }, RunIds("250", ids, names));            // name "…250…" OR id prefix
+    }
+
     [Fact]
     public void Groups_PickedOnlyWhenEveryMemberIs()
     {
