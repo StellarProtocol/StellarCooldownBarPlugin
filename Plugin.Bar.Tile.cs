@@ -64,9 +64,9 @@ public sealed partial class Plugin
     // The bar's tile (100 %, shadowed seconds). Its outer size is TileW × TileH (Plugin.Seen.cs).
     private static readonly TileGeom BarGeom = new(1f, shadow: true);
 
-    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade`: an alpha multiplier on every fill / ring /
-    // text colour and the icon — Floating edit-mode samples and inactive kept buffs / debuffs (Plugin.Kept.cs KeptFade);
-    // null = solid.
+    // `slot` = the _tiles index this tile shows (re-read every refresh). `fade` (Floating edit-mode samples): an alpha
+    // multiplier on every fill / ring / text colour and the icon; null = solid (the bar: one null check per colour poll).
+    // Inactive kept items are NOT faded (owner 2026-12-29) — they differ only by the empty bar + "Ready" / "-" footer.
     // `showName` ("Show names on tiles", owner 2026-12-25): a one-line caption UNDER the card — the resolved name, centred,
     // the card's width, cut with "…", NameH tall at every size. Its slot exists only while the switch is on (a setting
     // change, never per frame), so the tile height is fixed either way and nothing jumps between frames.

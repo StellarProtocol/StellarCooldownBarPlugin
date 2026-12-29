@@ -22,7 +22,7 @@ internal enum TileKind
 /// <see cref="RemAtSample"/> &lt; 0 = permanent (no expiry). Icon textures are resolved in the render layer from
 /// <see cref="IconSkillId"/>/<see cref="Id"/> (kept out of the snapshot so it stays Unity-free). <see cref="Fallback"/>
 /// marks the tick-count clock (renders a '*' prefix). <see cref="Kept"/> = an INACTIVE "Keep showing" item's placeholder
-/// (Plugin.Kept.cs): empty bar, no chip, a skill reads "Ready", a buff / debuff is drawn faded.
+/// (Plugin.Kept.cs): empty bar, no chip, a skill reads "Ready", a buff / debuff "-"; never faded.
 /// </summary>
 internal readonly record struct TrackedTile(
     TileKind Kind,

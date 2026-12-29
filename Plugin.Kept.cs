@@ -10,9 +10,10 @@ namespace Stellar.CooldownBar;
 /// (<see cref="ItemCfg.KeepsShown"/>: Bar or Floating) keeps a tile while it is not active:
 /// <list type="bullet">
 /// <item>skill off cooldown (or never cast): bright icon, EMPTY bar, footer "Ready" in the kind colour;</item>
-/// <item>buff / debuff not on you (or never seen): the whole tile FADED (<see cref="SampleFade"/>, the layout-editor sample
-/// look; icon via <c>GameTextureElement.Opacity</c>), empty bar, no text;</item>
-/// <item>Bar row: empty bar, a skill reads "Ready" on the right, a buff / debuff is faded.</item>
+/// <item>buff / debuff not on you (or never seen): full brightness too (NOT faded — owner after the in-game test,
+/// 2026-12-29: the fade looked odd), EMPTY bar, footer "-" (<see cref="CdTimeFormat.KeptInactive"/>) in the kind colour,
+/// styled and placed exactly like "Ready";</item>
+/// <item>Bar row: empty bar, full brightness, "Ready" / "-" on the right where the time goes.</item>
 /// </list>
 /// The placeholder is an ordinary <see cref="TrackedTile"/> with <c>Kept = true</c>, appended by RebuildSnapshot
 /// (Plugin.Seen.cs) for every kept row none of whose members produced a live tile this refresh, so the Bar, Floating Tiles
@@ -115,13 +116,4 @@ public sealed partial class Plugin
     // A kept row's rank at the front of the Bar (any member, live or placeholder); int.MaxValue = not kept.
     private int KeptRank(in TrackedTile t)
         => _keptByMember.Count != 0 && _keptByMember.TryGetValue(PKey(t.Kind, t.Id), out int r) ? r : int.MaxValue;
-
-    // The alpha multiplier a tile is drawn with: an inactive kept buff / debuff is faded like a layout-editor sample; a
-    // kept skill stays bright (it is READY, option A). Polled per colour per frame: read in place, no struct copy.
-    private float KeptFade(int idx)
-    {
-        if (!SlotValid(idx)) return 1f;
-        ref readonly var t = ref _tiles[idx];
-        return t.Kept && t.Kind != TileKind.Cooldown ? SampleFade : 1f;
-    }
 }

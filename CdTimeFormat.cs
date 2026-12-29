@@ -10,6 +10,10 @@ namespace Stellar.CooldownBar;
 /// </summary>
 internal static class CdTimeFormat
 {
+    /// <summary>The footer of an inactive kept buff / debuff (Plugin.Kept.cs): a plain ASCII hyphen-minus, never U+2212 —
+    /// the game font has no glyph for the real minus sign and draws it blank. Not a word, so not localized.</summary>
+    public const string KeptInactive = "-";
+
     private const float TenthsBelow  = 10f;
     private const float SecondsBelow = 100f;
     private const float MinutesBelow = 6000f;   // 100 min

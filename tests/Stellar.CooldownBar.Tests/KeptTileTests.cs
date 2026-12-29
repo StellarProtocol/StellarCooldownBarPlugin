@@ -17,6 +17,15 @@ public class KeptTileTests
         Assert.Equal(0f, Tile(TileKind.Debuff, kept: true, rem: -1f).FillAt(0));   // even "permanent"
     }
 
+    // An inactive kept buff / debuff's footer (changed 2026-12-29: "-" instead of a fade). Must stay the ASCII
+    // hyphen-minus: the game font draws U+2212 (the real minus sign) blank.
+    [Fact]
+    public void Kept_inactive_footer_is_an_ascii_hyphen()
+    {
+        Assert.Equal("\u002D", CdTimeFormat.KeptInactive);
+        Assert.DoesNotContain('\u2212', CdTimeFormat.KeptInactive);
+    }
+
     [Fact]
     public void Live_tiles_are_unchanged()
     {
