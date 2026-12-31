@@ -81,7 +81,8 @@ public sealed partial class Plugin
     }, Gap: 6f);
 
     private readonly FmtCache _activeFmt = new();
-    private string ActiveCaption() => _activeFmt.Get(_loc.T("cd.bar.active"), _totalTileCount);
+    // Kept placeholders are drawn but not active: they don't count.
+    private string ActiveCaption() => _activeFmt.Get(_loc.T("cd.bar.active"), _totalTileCount - _keptOnBar);
 
     // Round 28 × 28 icon-only gear: clear at rest, a soft MenuText @10 % wash on hover (a round Bubble around a Bare
     // selectable — the default square wash must never show on a round control). Toggles the Settings window. The

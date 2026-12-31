@@ -91,6 +91,16 @@ public sealed partial class Plugin
     private void SetItemSize(int pct)       { if (ItemFloating) ApplyItemCfg(ItemNow with { Size = pct }); }
     private void SetItemNames(TileNames n)   { if (ItemFloating && ItemNow.Style == FloatStyle.Tile) ApplyItemCfg(ItemNow with { Names = n }); }
 
+    // WHEN NOT ACTIVE (approved 2026-12-29): Hide / Keep showing. Like Show on, an unpicked row is picked first (on the
+    // Bar). Recessed — and refused here — while Show on = Never (nothing shows, so there is nothing to keep).
+    private bool ItemKeepEnabled => !ItemIs(ShowOn.Never);
+    private void SetItemKeep(bool keep)
+    {
+        if (!ItemKeepEnabled) return;
+        if (!ItemPicked) SetRowPicked(_itemKind, _itemMembers, true);
+        ApplyItemCfg(ItemNow with { Keep = keep });
+    }
+
     // Every member gets the same settings, then one save; the Floating set re-syncs NOW when the tables are loaded, so the
     // list's where-chip can say "Bar · limit" right away.
     private void ApplyItemCfg(ItemCfg c)

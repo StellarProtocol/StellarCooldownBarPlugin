@@ -23,8 +23,9 @@ public sealed partial class Plugin
     private bool     _stBaseLoaded;
     private bool     _skillTabDirty;                      // a fresh load: re-filter + re-sync once (AfterSkillLoad)
     // Id sets for SelectionNormalizer.MapSkill (the bar's resolution + the stale-id conversion): the NAMED rows (the
-    // pre-2.5.0 "listed" set, also the bar's "is this skill hidden" test) and every SkillTable row. Replaced per load.
+    // pre-2.5.0 "listed" set) and every SkillTable row. Replaced per load.
     private HashSet<int> _stListSet = new();
+    private HashSet<int> _stShownSet = new();   // not-hidden rows incl. transformation skills (SkillHidden)
     private HashSet<int> _stAllSet  = new();
     private int[]    _stFiltIds   = Array.Empty<int>();
     private string[] _stFiltNames = Array.Empty<string>();
@@ -135,10 +136,14 @@ public sealed partial class Plugin
         out int[] ids, out string[] names, out string[] descs, out int[][] members, out bool[] hidden, out int count)
     {
         var q = text?.Trim() ?? "";
+        // An all-digit query ALSO matches ids by prefix (approved 2026-12-29: "250" lists Lucy's 2501-2507); a group
+        // matches when ANY member id does. Parsed once per filter run, then compared arithmetically (no per-row string).
+        bool idQuery = TryParseIdQuery(q, out long qv);
         var top = new List<int>(); var rest = new List<int>();
         for (int i = 0; i < srcCount; i++)
         {
-            if (q.Length > 0 && srcNames[i].IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            if (q.Length > 0 && srcNames[i].IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
+                && !(idQuery && RowIdMatches(srcIds[i], srcMembers?[i], qv, q.Length))) continue;
             bool picked = srcMembers != null ? GroupAllTracked(srcMembers[i], isTracked) : isTracked(srcIds[i]);
             if (!showHidden && !picked && i < srcHidden.Length && srcHidden[i]) continue;
             (picked ? top : rest).Add(i);
@@ -154,6 +159,39 @@ public sealed partial class Plugin
             hidden[r] = i < srcHidden.Length && srcHidden[i];
             if (srcMembers != null) members[r] = srcMembers[i];
         }
+    }
+
+    // "250" → 250 with 3 digits. Not an id query: empty, any non-digit, a leading 0 (no id starts with 0), or more digits
+    // than an int can hold.
+    private static bool TryParseIdQuery(string q, out long value)
+    {
+        value = 0;
+        if (q.Length == 0 || q.Length > 10 || q[0] == '0') return false;
+        foreach (char c in q)
+        {
+            if (c < '0' || c > '9') return false;
+            value = value * 10 + (c - '0');
+        }
+        return true;
+    }
+
+    private static bool RowIdMatches(int id, int[]? members, long qv, int qLen)
+    {
+        if (members == null) return IdHasPrefix(id, qv, qLen);
+        foreach (int m in members) if (IdHasPrefix(m, qv, qLen)) return true;
+        return false;
+    }
+
+    // Do the decimal digits of `id` start with the qLen-digit number qv? (2505, 250, 3 → true; 250, 2505, 4 → false)
+    private static bool IdHasPrefix(int id, long qv, int qLen)
+    {
+        if (id <= 0) return false;
+        long v = id;
+        int digits = 1;
+        for (long t = v; t >= 10; t /= 10) digits++;
+        if (digits < qLen) return false;
+        for (int d = digits; d > qLen; d--) v /= 10;
+        return v == qv;
     }
 
     // A group is "tracked" (toggle ON) only when every member id is tracked. A partially-tracked group — only

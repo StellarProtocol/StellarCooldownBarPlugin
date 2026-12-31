@@ -21,7 +21,8 @@ internal enum TileKind
 /// based); a cooldown drains at the rate measured between reads (cooldown-haste skills tick faster).
 /// <see cref="RemAtSample"/> &lt; 0 = permanent (no expiry). Icon textures are resolved in the render layer from
 /// <see cref="IconSkillId"/>/<see cref="Id"/> (kept out of the snapshot so it stays Unity-free). <see cref="Fallback"/>
-/// marks the tick-count clock (renders a '*' prefix).
+/// marks the tick-count clock (renders a '*' prefix). <see cref="Kept"/> = an INACTIVE "Keep showing" item's placeholder
+/// (Plugin.Kept.cs): empty bar, no chip, a skill reads "Ready", a buff / debuff "-" with only its icon dimmed.
 /// </summary>
 internal readonly record struct TrackedTile(
     TileKind Kind,
@@ -33,7 +34,8 @@ internal readonly record struct TrackedTile(
     float    TotalSec,
     float    Rate,
     int      ChargeCount,
-    bool     Fallback)
+    bool     Fallback,
+    bool     Kept = false)
 {
     public bool Permanent => RemAtSample < 0f;
 
@@ -46,9 +48,10 @@ internal readonly record struct TrackedTile(
     }
 
     /// <summary>Foot-bar fill: a cooldown fills UP as it completes (1 = ready); a buff/debuff drains (1 = full).
-    /// Permanent → 1.</summary>
+    /// Permanent → 1. Kept (inactive) → 0.</summary>
     public float FillAt(long now)
     {
+        if (Kept) return 0f;   // an inactive kept item: EMPTY bar, whatever the kind (approved option A)
         if (RemAtSample < 0f) return 1f;
         float frac = RemainAt(now) / Math.Max(0.001f, TotalSec);
         float f = Kind == TileKind.Cooldown ? 1f - frac : frac;

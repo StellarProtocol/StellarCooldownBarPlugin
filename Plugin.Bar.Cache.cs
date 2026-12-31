@@ -28,6 +28,10 @@ public sealed partial class Plugin
     {
         if (!SlotValid(idx)) return "";
         var t = _tiles[idx];
+        // A kept (inactive) item, in its kind colour like any footer: a skill reads "Ready", a buff / debuff "-"
+        // (Plugin.Kept.cs). _loc.T hands back the catalog's own string and "-" is a constant — no allocation; the slot's
+        // seconds cache is left as it was.
+        if (t.Kept) return t.Kind == TileKind.Cooldown ? _loc.T("cd.ready") : CdTimeFormat.KeptInactive;
         // Truncate to whole ms like the old (int)(rem * 1000) snapshot so the formatted value is unchanged.
         float secs = t.Permanent ? 0f : (int)(t.RemainAt(Environment.TickCount64) * 1000f) / 1000f;
         long key = CdTimeFormat.Key(secs, t.Permanent, t.Fallback);

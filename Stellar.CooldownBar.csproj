@@ -9,7 +9,7 @@
     <NoWarn>CS8632;CS8765</NoWarn>
     <RootNamespace>Stellar.CooldownBar</RootNamespace>
     <AssemblyName>Stellar.CooldownBar</AssemblyName>
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
@@ -21,11 +21,11 @@
          embedded BuffTable.json (issue #18). Players need framework >= 2.33.0. -->
     <!-- 2.36.0 (2.5.0 show-all / Floating / profiles): rounded gradient BarElement + LabelOutline / LabelInset and
          StackLayer.Rect (2.34) for the Floating Bar row, IWindowSizeLimits (2.33) to lock its height, ComboBoxElement
-         rows with RightText + Dot (2.36) for the profile picker. Players need framework >= 2.36.0. -->
+         rows with RightText + Dot (2.36) for the profile picker, GameTextureElement.Opacity (2.44) for dimmed icons. Players need framework >= 2.44.0. -->
     <!-- All three packages move together (one ABI). -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.36.0" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.36.0" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.36.0" />
+    <PackageReference Include="Stellar.Abstractions"       Version="2.44.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.44.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.44.0" />
   </ItemGroup>
 
   <!-- Settings-gear icon (read by LogicalName for the mini-HUD header button). Without it the published DLL

@@ -24,9 +24,11 @@ namespace Stellar.CooldownBar;
 /// </summary>
 public sealed partial class Plugin
 {
-    // Window: two equal 396 px columns (the old one-column body, so every panel keeps its 376 px inside) + a 10 px column
-    // gap + body padding 2×12 = 826 wide. FIXED height (WindowSpec.FixedHeight), so nothing it shows — search results, the
-    // empty note, the New form, feedback — can grow or shrink it (house rule 14).
+    // Window: two equal 440 px columns (396 until 2026-12-29: +44 for the ALWAYS SHOW list's 58 px ID column, so the name
+    // keeps its width) + a 10 px column gap + body padding 2×12 = 914 wide. Non-resizable: the width comes from DefaultRect
+    // on every build (a saved layout restores the position only), so the wider window needs no layout reset. FIXED height
+    // (WindowSpec.FixedHeight), so nothing it shows — search results, the empty note, the New form, feedback — can grow or
+    // shrink it (house rule 14).
     // Left column = PROFILE ≈68 (padding 16 + caption 18 + one 28 px row + gap) + SHOW AUTOMATICALLY ≈238 (padding 16 +
     // caption ≈18 + 6 rows of 28 + 6 gaps of 6) + DISPLAY ≈170 (padding 16 + caption + 4 rows of 28 + 4 gaps) + 2 gaps of 10
     // = 496; New adds PROFILE's 34 px "Start from" row → 530, the tallest state, so the window is sized for it (in the
@@ -35,12 +37,12 @@ public sealed partial class Plugin
     // The right column is ONE panel, ALWAYS SHOW, stretched to the full 530: its list viewport is FLEXIBLE (ConditionalElement
     // Fill, TargetLens Select-window recipe) and gets 530 − ≈104 (padding 16 + caption 18 + kind chips 24 + search 28 + 3
     // gaps) ≈ 426 → 15 rows (was 7).
-    private const float SettingsColumnW = 396f;
-    private const float SettingsWindowW = 2f * SettingsColumnW + SettingsGap + 24f;   // 826
+    private const float SettingsColumnW = 440f;
+    private const float SettingsWindowW = 2f * SettingsColumnW + SettingsGap + 24f;   // 914
     private const float SettingsWindowH = 638f;
     private const float SettingsGap     = 10f;   // between header / panels / the two columns (the prototype's 10)
     private const float PanelGap        = 6f;    // inside a panel
-    // Column 396 − panel padding 2×10 = 376 inside a panel.
+    // Column 440 − panel padding 2×10 = 420 inside a panel.
     private const float PanelInnerW     = SettingsColumnW - 20f;
     private const float SettingsRowH    = 28f;
     private const float BgLabelW        = 110f;  // the prototype's fixed label column ("Background", th "พื้นหลัง")

@@ -13,13 +13,14 @@ namespace Stellar.CooldownBar;
 //                           one is ever built (a Conditional builds a branch lazily on first show)
 // Window id "cooldownbar.placed.<kind>.<id>" (a Bar row: "cooldownbar.row.…") is stable per effect, so the framework's layout storage keeps each
 // position; Title = the effect name (the layout editor labels its outline with it). Visible ONLY while the effect is
-// active (ShouldRender reads the 10 Hz TileIdx — an O(1) read); the layout editor force-shows it regardless.
+// active — or, with "Keep showing", always (its inactive placeholder is a live tile too, Plugin.Kept.cs) — ShouldRender
+// reads the 10 Hz TileIdx, an O(1) read; the layout editor force-shows it regardless.
 public sealed partial class Plugin
 {
     private const float PlacedTagH   = 16f;
     private const float PlacedTagW   = 76f;    // ≥ the 75–150 % tiles (37–75 px); the 200 % tile (100) is wider
     private const float PlacedTagGap = 3f;
-    private const float SampleFade   = 0.45f;  // inactive tiles in the layout editor
+    private const float SampleFade   = 0.45f;  // layout-editor samples; also an inactive kept buff / debuff ICON only
     private static readonly ColorRgba TagOrange = new(1.00f, 0.60f, 0.18f, 1f);   // the layout editor's outline orange
     private static readonly ColorRgba TagInk    = new(0.10f, 0.07f, 0.04f, 1f);
 
@@ -120,7 +121,7 @@ public sealed partial class Plugin
     private HudElement BuildPlacedRoot(PlacedEffect p)
     {
         Func<int> slot = () => PlacedSlot(p);
-        Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;
+        Func<float> fade = () => PlacedSample(p) ? SampleFade : 1f;   // kept: icon-only dim (KeptIconFade, Plugin.Kept.cs)
         Func<int> size = () => EffectiveSize(p);
         HudElement Variant(int i) => BuildTile(slot, PlacedGeoms[i], fade, () => PlacedNameShown(p));
         var tile = new ConditionalElement(P(() => size() == 75), Variant(0),

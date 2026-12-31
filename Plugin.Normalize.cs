@@ -28,8 +28,9 @@ public sealed partial class Plugin
     // is never written. The conversion runs on the ACTIVE profile, again after a profile switch (_normDone reset).
     private void InitNormalize() => _normPersisted = _cfg.Get(CooldownBarProfile.NormalizedKey, 0) >= NormalizeVersion;
 
-    // Who needs the tables before Settings opens: the first conversion, and Floating items (their set is built from the groups).
-    private bool NeedEagerTables => !_normPersisted || _anyFloatingPick;
+    // Who needs the tables before Settings opens: the first conversion, Floating items and "Keep showing" items (both sets
+    // are built from the groups — Plugin.Placed.cs / Plugin.Kept.cs).
+    private bool NeedEagerTables => !_normPersisted || _anyFloatingPick || _anyKeptPick;
 
     // OnUpdate: a couple of bool tests in the common case. Loaded → only the (rate-limited) conversion, until it ran;
     // not loaded → load only what someone needs now. The SKILL table loads every session: the bar's live cooldown →

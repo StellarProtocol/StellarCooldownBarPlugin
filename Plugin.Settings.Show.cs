@@ -19,13 +19,13 @@ public sealed partial class Plugin
 {
     // Kind chips "Debuffs 11": name + count as ONE unit centred in the fixed chip (owner 2026-12-25: was left-aligned). The
     // count sits in a min-width slot sized for 2 digits (regular 14 ≈ 8 px a digit), so the name doesn't shift when the
-    // count goes 9 → 10; 3+ digits widen the slot. 3 × 107 + 2 × 4 = 329 ≤ 376 (house rule 10; en / fil "Debuffs" ≈ 52
+    // count goes 9 → 10; 3+ digits widen the slot. 3 × 107 + 2 × 4 = 329 ≤ 420 (house rule 10; en / fil "Debuffs" ≈ 52
     // bold 13 + 4 + 18 = 74 fits with room).
     private const float KindChipW      = 107f;
     private const float KindCountSlotW = 18f;
     // "Hidden" list-filter chip: 28 px (the search row's height), wide enough for id "Tersembunyi" (≈ 80 bold 13).
     private const float HiddenChipW    = 90f;
-    private const float SearchW        = PanelInnerW - IconButtonSize - HiddenChipW - 2f * PanelGap;   // 246
+    private const float SearchW        = PanelInnerW - IconButtonSize - HiddenChipW - 2f * PanelGap;   // 290 (246 at the 396 px column)
     private static readonly float ListBaseH = ListHeight(6);   // 166 — flexible: takes the window's spare height
 
     private int  _activeTab;        // 0 = Skills, 1 = Debuffs, 2 = Buffs

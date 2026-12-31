@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Stellar.Abstractions.Services;
 
@@ -96,6 +97,28 @@ internal static class EffectText
     private const string SkillFillerCn = "\u573a\u5730\u6807\u8bb001";   // 场地标记01
 
     private static bool IsSkillPlaceholder(string? s) => s == SkillFillerCn || IsPlaceholderName(s);
+
+    // Transformation-Imagine skills (Lucy ip004x02 2501-2506, Natsu ip004x01 2601-2606, Rimuru ip008x01 2701-2712) carry
+    // the unnamed filler as their game Name but are real, player-cast skills with their own icon folder
+    // ui/textures/skill_ip<NNN>x<NN>/. Owner 2026-12-29: they count as normal, not "hidden". In the 4.7 SkillTable this
+    // prefix matches exactly those 24 rows, all filler-named.
+    private const string TransformSkillIconPrefix = "ui/textures/skill_ip";
+
+    /// <summary>A SkillTable row is "hidden" (internal) when it has no name or no icon — except a transformation skill
+    /// (icon under <see cref="TransformSkillIconPrefix"/>), which is normal despite its unnamed filler. Decided on the RAW
+    /// game Name / Icon; the rule behind the list's "hidden" tag and the bar's Show-hidden filter (SkillTableLoad.Shown).
+    /// NOT the skill-id mapping's "listed" set — that keeps <see cref="IsSkillRowNamed"/>.</summary>
+    internal static bool IsSkillRowHidden(string? gameName, string? icon)
+    {
+        if (string.IsNullOrEmpty(icon)) return true;
+        if (icon!.StartsWith(TransformSkillIconPrefix, StringComparison.Ordinal)) return false;
+        return string.IsNullOrEmpty(gameName);
+    }
+
+    /// <summary>The pre-exemption rule (name AND icon): SelectionNormalizer.MapSkill's "listed" set, so the id / 100 step
+    /// never lands a hidden id (e.g. 270101) on a transformation skill (2701) — owner 2026-12-29.</summary>
+    internal static bool IsSkillRowNamed(string? gameName, string? icon)
+        => !string.IsNullOrEmpty(gameName) && !string.IsNullOrEmpty(icon);
 
     // Skill label for every surface (picker list + search, Floating row / item window header via the picker names, the
     // bar's icon-less badge, the tooltip). Same chain as ResolveLabel minus the overrides: a REAL game name wins, else
